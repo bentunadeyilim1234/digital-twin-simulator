@@ -68,7 +68,7 @@ def get_workspace(ws: str) -> Optional[sqlite3.Row]:
 
 def create_workspace(ws: str, config: dict[str, Any]) -> None:
     with conn() as c:
-        c.execute("INSERT OR IGNORE INTO workspaces(id, created_at, config_json, seeded) VALUES (?,?,?,0)", (ws, now(), json.dumps(config)))
+        c.execute("INSERT INTO workspaces(id, created_at, config_json, seeded) VALUES (?,?,?,0) ON CONFLICT(id) DO NOTHING", (ws, now(), json.dumps(config)))
 
 
 def mark_seeded(ws: str) -> None:
@@ -91,7 +91,7 @@ def save_config(ws: str, config: dict[str, Any]) -> None:
 # ----------------------------------------------------------------------------- scenarios
 def list_scenarios(ws: str) -> list[dict[str, Any]]:
     with conn() as c:
-        rows = c.execute("SELECT json, created_at, updated_at FROM scenarios WHERE workspace=? ORDER BY created_at, rowid", (ws,)).fetchall()
+        rows = c.execute("SELECT json, created_at, updated_at FROM scenarios WHERE workspace=? ORDER BY created_at, id", (ws,)).fetchall()
     return [{**json.loads(r["json"]), "created_at": r["created_at"], "updated_at": r["updated_at"]} for r in rows]
 
 
@@ -107,11 +107,10 @@ def upsert_scenario(ws: str, sc: dict[str, Any]) -> dict[str, Any]:
         sc["id"] = new_id("scn")
     t = now()
     with conn() as c:
-        exists = c.execute("SELECT 1 FROM scenarios WHERE id=? AND workspace=?", (sc["id"], ws)).fetchone()
-        if exists:
-            c.execute("UPDATE scenarios SET name=?, json=?, updated_at=? WHERE id=? AND workspace=?", (sc["name"], json.dumps(sc), t, sc["id"], ws))
-        else:
-            c.execute("INSERT INTO scenarios(id, workspace, name, json, created_at, updated_at) VALUES (?,?,?,?,?,?)", (sc["id"], ws, sc["name"], json.dumps(sc), t, t))
+        # the WHERE keeps another workspace's row with the same id untouched
+        c.execute("INSERT INTO scenarios(id, workspace, name, json, created_at, updated_at) VALUES (?,?,?,?,?,?) "
+                  "ON CONFLICT(id) DO UPDATE SET name=excluded.name, json=excluded.json, updated_at=excluded.updated_at "
+                  "WHERE scenarios.workspace=excluded.workspace", (sc["id"], ws, sc["name"], json.dumps(sc), t, t))
     return get_scenario(ws, sc["id"])  # type: ignore[return-value]
 
 
@@ -123,7 +122,7 @@ def delete_scenario(ws: str, sid: str) -> bool:
 # ----------------------------------------------------------------------------- datasets
 def list_datasets(ws: str) -> list[dict[str, Any]]:
     with conn() as c:
-        rows = c.execute("SELECT id, name, data_class, json, created_at FROM datasets WHERE workspace=? ORDER BY created_at DESC, rowid DESC", (ws,)).fetchall()
+        rows = c.execute("SELECT id, name, data_class, json, created_at FROM datasets WHERE workspace=? ORDER BY created_at DESC, id DESC", (ws,)).fetchall()
     out = []
     for r in rows:
         d = json.loads(r["json"])
@@ -143,8 +142,9 @@ def save_dataset(ws: str, ds: dict[str, Any]) -> dict[str, Any]:
     ds = dict(ds)
     ds["id"] = ds.get("id") or new_id("ds")
     with conn() as c:
-        c.execute("INSERT OR REPLACE INTO datasets(id, workspace, name, data_class, json, created_at) VALUES (?,?,?,?,?,?)",
-                  (ds["id"], ws, ds["name"], ds["data_class"], json.dumps(ds), now()))
+        c.execute("INSERT INTO datasets(id, workspace, name, data_class, json, created_at) VALUES (?,?,?,?,?,?) "
+                  "ON CONFLICT(id) DO UPDATE SET name=excluded.name, data_class=excluded.data_class, json=excluded.json "
+                  "WHERE datasets.workspace=excluded.workspace", (ds["id"], ws, ds["name"], ds["data_class"], json.dumps(ds), now()))
     return ds
 
 
@@ -159,7 +159,7 @@ def save_run(ws: str, kind: str, name: str, scenario_ids: list[str], summary: di
     with conn() as c:
         c.execute("INSERT INTO runs(id, workspace, kind, name, scenario_ids, summary_json, json, created_at) VALUES (?,?,?,?,?,?,?,?)",
                   (rid, ws, kind, name, json.dumps(scenario_ids), json.dumps(summary), json.dumps(payload), now()))
-        old = c.execute("SELECT id FROM runs WHERE workspace=? ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?", (ws, MAX_RUNS_PER_WORKSPACE)).fetchall()
+        old = c.execute("SELECT id FROM runs WHERE workspace=? ORDER BY created_at DESC, id DESC", (ws,)).fetchall()[MAX_RUNS_PER_WORKSPACE:]
         for o in old:
             c.execute("DELETE FROM runs WHERE id=?", (o["id"],))
     return rid
@@ -171,7 +171,7 @@ def list_runs(ws: str, kind: Optional[str] = None, limit: int = 50) -> list[dict
     if kind:
         q += " AND kind=?"
         args.append(kind)
-    q += " ORDER BY created_at DESC, rowid DESC LIMIT ?"
+    q += " ORDER BY created_at DESC, id DESC LIMIT ?"
     args.append(limit)
     with conn() as c:
         rows = c.execute(q, args).fetchall()

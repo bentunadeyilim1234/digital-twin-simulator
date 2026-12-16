@@ -90,9 +90,10 @@ def _seed_unlocked(ws: str) -> None:
     for t in templates():
         sc = instantiate_template(cfg, t["id"])
         sc["labels"] = t["labels"]
-        sc["id"] = f"{t['id'].lower()}_{ws[:8]}_{db.new_id('x')[-6:]}"
+        sc["id"] = f"{t['id'].lower()}_{ws}"  # deterministic: every hosting instance seeds the same ids
         db.upsert_scenario(ws, sc)
     ds = generate(cfg, months=36, seed=42, name="Synthetic demonstration series (seed 42)")
+    ds["id"] = f"ds_seed_{ws}"
     ds["quality"] = quality_report(ds)
     db.save_dataset(ws, ds)
     db.mark_seeded(ws)
