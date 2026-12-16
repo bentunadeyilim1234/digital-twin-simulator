@@ -39,11 +39,11 @@ def _find(cfg: dict[str, Any], pid: str) -> tuple[str, dict[str, Any]]:
                 if e["kind"] == "structural":
                     raise ValueError(f"{pid} is a structural accounting identity and is not a free parameter")
                 return "edge", e
-        raise KeyError(f"unknown edge parameter {pid}")
+        raise ValueError(f"unknown edge parameter {pid}")
     for p in cfg["parameters"]:
         if p["id"] == pid:
             return "param", p
-    raise KeyError(f"unknown parameter {pid}")
+    raise ValueError(f"unknown parameter {pid}")
 
 
 def get_value(cfg: dict[str, Any], pid: str) -> float:

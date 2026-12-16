@@ -10,6 +10,7 @@ import csv
 import importlib.util
 import io
 import json
+import math
 import os
 import re
 import threading
@@ -18,6 +19,7 @@ from functools import lru_cache
 from typing import Any, Literal, Optional
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
@@ -48,7 +50,23 @@ from . import db
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 WS_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
-app = FastAPI(title="School Safety & Resilience Digital Twin API", version=ENGINE_VERSION,
+def _finite(x: Any) -> Any:
+    """NaN/Infinity are not JSON; an undefined statistic is reported as null."""
+    if isinstance(x, float):
+        return x if math.isfinite(x) else None
+    if isinstance(x, dict):
+        return {k: _finite(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_finite(v) for v in x]
+    return x
+
+
+class FiniteJSONResponse(JSONResponse):
+    def render(self, content: Any) -> bytes:
+        return super().render(_finite(jsonable_encoder(content)))
+
+
+app = FastAPI(default_response_class=FiniteJSONResponse, title="School Safety & Resilience Digital Twin API", version=ENGINE_VERSION,
               description="Deterministic institutional simulation engine. Outputs are readiness and process indicators, "
                           "never probabilities of violence or individual predictions.")
 

@@ -91,7 +91,7 @@ class CompiledModel:
         for pid, v in values.items():
             setter = self.param_slots.get(pid)
             if setter is None:
-                raise KeyError(f"parameter '{pid}' is not an active slot in the compiled model (disabled edge or unknown id)")
+                raise ValueError(f"parameter '{pid}' is not an active slot in the compiled model (disabled edge or unknown id)")
             setter(new, float(v))
         return new
 
