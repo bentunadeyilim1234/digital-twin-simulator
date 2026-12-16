@@ -22,6 +22,7 @@ test("complete simulation workflow with persistence", async ({ page }) => {
 
   // 2. Load synthetic data (generate a new reproducible dataset)
   await nav(page, "data");
+  await expect(page.getByTestId("dataset-list").locator("li").first()).toBeVisible(); // count() does not wait for the list to load
   const before = await page.getByTestId("dataset-list").locator("li").count();
   await page.getByTestId("gen-seed").fill("123");
   await page.getByTestId("gen-months").fill("30");
