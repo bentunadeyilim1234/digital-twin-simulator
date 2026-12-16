@@ -49,10 +49,13 @@
 
 ## Persistence
 
-SQLite (`TWIN_DB_PATH`, default `backend/data/twin.sqlite3`): one row per workspace holding
+Postgres when `DATABASE_URL` is set (hosted; one connection per process, probed and re-opened
+after idle drops), otherwise SQLite (`TWIN_DB_PATH`, default `backend/data/twin.sqlite3`). The SQL
+is a subset valid in both. One row per workspace holding
 its model configuration, plus scenarios, datasets and saved runs (last 150 per workspace).
 The browser keeps a random workspace id in `localStorage`; new workspaces are seeded
-atomically with S0–S4 and a synthetic dataset.
+atomically with S0–S4 and a synthetic dataset; seeded ids are deterministic (`s0_<ws>`,
+`ds_seed_<ws>`) and seeding is idempotent, so parallel hosting instances agree.
 
 ## Frontend
 
@@ -77,5 +80,5 @@ atomically with S0–S4 and a synthetic dataset.
 
 - **Frontend**: Vercel (root directory `frontend`, env `BACKEND_URL`), or `frontend/Dockerfile`.
 - **Engine**: any container host (`backend/Dockerfile`; `render.yaml` blueprint with a
-  persistent disk for SQLite), env `TWIN_ALLOWED_ORIGINS`, `TWIN_DB_PATH`.
+  persistent disk for SQLite), env `TWIN_ALLOWED_ORIGINS`, `TWIN_DB_PATH`, `DATABASE_URL`.
 - **Local**: `scripts/dev.sh`, or `docker compose up --build`.

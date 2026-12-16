@@ -73,8 +73,9 @@ with the project root at the repository root and test locally with `vercel dev`.
 Vercel installs backend dependencies from `backend/pyproject.toml`, which drops SALib's
 unused matplotlib dependency (`tool.uv.override-dependencies`) to stay under the function
 size limit; `backend/requirements.txt` (Docker, local dev) must list the same packages.
-On Vercel the SQLite store lives in `/tmp`, which is per instance and not durable: saved
-scenarios and model edits can disappear on cold starts until a hosted database is added.
+**Storage:** add a Postgres database to the Vercel project (Marketplace → Neon); the integration sets
+`DATABASE_URL` and the backend uses it automatically (pure-Python `pg8000` driver). Without
+`DATABASE_URL` the backend falls back to SQLite in `/tmp`, which is per instance and not durable.
 
 **Alternative (separate hosts)** — deploy `backend/Dockerfile` (build context = repository
 root; `render.yaml` is a Render blueprint with a persistent disk) and run the frontend with

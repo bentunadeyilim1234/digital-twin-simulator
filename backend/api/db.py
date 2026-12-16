@@ -10,11 +10,13 @@ import json
 import os
 import sqlite3
 import threading
+import ssl
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Iterator, Literal, Optional
+from urllib.parse import parse_qs, unquote, urlparse
 
 _LOCK = threading.Lock()
 MAX_RUNS_PER_WORKSPACE = 150
@@ -47,9 +49,86 @@ def db_path() -> Path:
     return p
 
 
+def backend() -> Literal["sqlite", "postgres"]:
+    return "postgres" if os.environ.get("DATABASE_URL") else "sqlite"
+
+
+# --- Postgres (hosted: Vercel instances share one database). One connection per process, reused
+# under _LOCK; the SQL below is a subset valid in both engines and written with "?" placeholders.
+_pg_state: dict[str, Any] = {"url": None, "conn": None}
+
+
+class _PgCursor:
+    def __init__(self, cur: Any) -> None:
+        self._cur, self.rowcount = cur, cur.rowcount
+
+    def _row(self, r: Any) -> Optional[dict[str, Any]]:
+        return None if r is None else dict(zip([d[0] for d in self._cur.description], r))
+
+    def fetchone(self) -> Optional[dict[str, Any]]:
+        return self._row(self._cur.fetchone())
+
+    def fetchall(self) -> list[dict[str, Any]]:
+        return [self._row(r) for r in self._cur.fetchall()]  # type: ignore[misc]
+
+
+class _PgConn:
+    def __init__(self, raw: Any) -> None:
+        self.raw = raw
+
+    def execute(self, sql: str, params: Any = ()) -> _PgCursor:
+        cur = self.raw.cursor()
+        cur.execute(sql, tuple(params))
+        return _PgCursor(cur)
+
+
+def _pg_connect(url: str) -> Any:
+    import pg8000.dbapi
+    pg8000.dbapi.paramstyle = "qmark"
+    u = urlparse(url)
+    sslmode = parse_qs(u.query).get("sslmode", ["disable"])[0]
+    raw = pg8000.dbapi.connect(user=unquote(u.username or ""), password=unquote(u.password or ""), host=u.hostname or "localhost",
+                               port=u.port or 5432, database=u.path.lstrip("/"),
+                               ssl_context=ssl.create_default_context() if sslmode in ("require", "verify-ca", "verify-full") else None)
+    for stmt in (x.strip() for x in SCHEMA.split(";")):
+        if stmt:
+            try:
+                raw.cursor().execute(stmt)
+                raw.commit()
+            except Exception:  # another instance created it concurrently
+                raw.rollback()
+    return raw
+
+
+def _pg() -> _PgConn:
+    url = os.environ["DATABASE_URL"]
+    raw = _pg_state["conn"] if _pg_state["url"] == url else None
+    if raw is not None:
+        try:  # hosted Postgres closes idle connections; probe before use
+            raw.cursor().execute("SELECT 1")
+        except Exception:
+            raw = None
+    if raw is None:
+        raw = _pg_connect(url)
+        _pg_state.update(url=url, conn=raw)
+    return _PgConn(raw)
+
+
 @contextmanager
-def conn() -> Iterator[sqlite3.Connection]:
+def conn() -> Iterator[Any]:
     with _LOCK:
+        if backend() == "postgres":
+            c = _pg()
+            try:
+                yield c
+                c.raw.commit()
+            except BaseException:
+                try:
+                    c.raw.rollback()
+                except Exception:
+                    _pg_state["conn"] = None
+                raise
+            return
         c = sqlite3.connect(db_path(), timeout=30)
         c.row_factory = sqlite3.Row
         try:

@@ -22,4 +22,10 @@ def baseline(cfg):
 @pytest.fixture()
 def tmp_db(tmp_path, monkeypatch):
     monkeypatch.setenv("TWIN_DB_PATH", str(tmp_path / "test.sqlite3"))
+    import os
+    if os.environ.get("DATABASE_URL"):  # suite run against Postgres: start each test empty
+        from api import db
+        with db.conn() as c:
+            for t in ("runs", "datasets", "scenarios", "workspaces"):
+                c.execute(f"DELETE FROM {t}")
     return tmp_path / "test.sqlite3"
