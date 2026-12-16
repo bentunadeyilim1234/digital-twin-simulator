@@ -25,7 +25,7 @@ and inspect an illustrative 3D school linked to the simulation outputs.
 | What-if scenarios S0–S4 + custom; schedules with start/ramp/end; comparison vs baseline with comparability checks and resource requirements | Simulation Lab, Scenario Library |
 | Uncertainty (Latin hypercube, P5/P50/P95, paired baseline differences) | Advanced Analytics |
 | Sensitivity (SALib Morris & Sobol, tornado, heatmap) with run-count safeguards | Advanced Analytics |
-| Calibration: regularised least squares + Bayesian adaptive Metropolis (R̂, ESS) | Advanced Analytics |
+| Calibration: regularised least squares + Bayesian Metropolis-Hastings with AR(1) errors (R̂, ESS) | Advanced Analytics |
 | Verification (13 automated checks incl. full-map stability), conceptual/historical/intervention validation, envelope, exportable report | Advanced Analytics → Validation |
 | Synthetic data generator, CSV/JSON import with mapping and privacy guard, quality reports | Data & Research |
 | Interactive low-poly 3D school (floors, departments, linked indicators, before/after) with 2D fallback | 3D Digital Twin |

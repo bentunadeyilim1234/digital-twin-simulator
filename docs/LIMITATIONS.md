@@ -41,8 +41,11 @@
 
 - Least-squares standard errors are local Gauss–Newton approximations and unreliable near bounds
   or under autocorrelated errors.
-- The Bayesian layer uses a gradient-free adaptive Metropolis sampler with a shared Gaussian error
-  scale; with weakly identified parameters chains may mix slowly (reported via R̂/ESS). PyMC is an
+- The Bayesian layer uses a gradient-free Metropolis-Hastings sampler with a shared Gaussian error
+  scale and AR(1) errors whose coefficient is a plug-in estimate at the posterior mode (its
+  uncertainty is not propagated); with weakly identified parameters chains may mix slowly
+  (reported via R̂/ESS). H1 and H2 are not jointly identifiable from aggregate data, so the
+  default Bayesian set samples H1 with H2 fixed. PyMC is an
   optional backend that is **not enabled** in this build.
 - Sobol indices from small base samples have wide confidence intervals; Morris screening is a
   ranking tool, not a variance decomposition.

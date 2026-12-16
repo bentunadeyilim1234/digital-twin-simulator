@@ -7,7 +7,8 @@
 
 2. Bayesian calibration  P(θ | D) ∝ P(D | θ) P(θ)
    Scaled-Beta priors on bounded parameter intervals, Gaussian observation errors with
-   unknown scale, sampled by an adaptive Metropolis algorithm (Haario et al., 2001)
+   unknown scale and AR(1)-correlated errors, sampled by Metropolis-Hastings with a mixture of
+   independence (multivariate t) and random-walk proposals tuned during burn-in
    implemented in NumPy. Convergence is summarised by split-R̂ and effective sample size.
    PyMC is used only if installed AND explicitly requested.
 
@@ -254,7 +255,7 @@ def calibrate_lsq(
     })
 
 
-# --------------------------------------------------------------------------- Bayesian (adaptive Metropolis)
+# --------------------------------------------------------------------------- Bayesian (Metropolis-Hastings)
 def _split_rhat(chains: np.ndarray) -> float:
     """chains: (m, n). Split-R̂ (Gelman & Rubin, 1992; split-chain variant)."""
     m, n = chains.shape
@@ -291,15 +292,15 @@ def _ess(chains: np.ndarray) -> float:
 
 def calibrate_bayes(
     cfg: dict[str, Any], dataset: dict[str, Any], param_ids: Optional[list[str]] = None,
-    targets: Optional[list[str]] = None, n_chains: int = 3, n_iter: int = 3000, burn: int = 1000, seed: int = 11,
+    targets: Optional[list[str]] = None, n_chains: int = 4, n_iter: int = 800, burn: int = 200, seed: int = 11,
     holdout: int = 0, concentration: float = 6.0, prior_source: str = "config", backend: str = "numpy",
     n_predictive: int = 60,
 ) -> dict[str, Any]:
     if backend == "pymc":
         if not PYMC_AVAILABLE:
-            raise RuntimeError("PyMC is not installed in this environment. Use backend='numpy' (built-in adaptive Metropolis) "
+            raise RuntimeError("PyMC is not installed in this environment. Use backend='numpy' (built-in Metropolis-Hastings sampler) "
                                "or install PyMC to enable the optional backend.")
-        raise RuntimeError("The PyMC backend is not enabled in this build; the built-in adaptive Metropolis sampler is used instead.")
+        raise RuntimeError("The PyMC backend is not enabled in this build; the built-in Metropolis-Hastings sampler is used instead.")
     param_ids = param_ids or [p for p in DEFAULT_BAYES_PARAMS]
     targets = targets or default_targets(dataset, cfg)
     if not targets:
@@ -335,72 +336,118 @@ def calibrate_bayes(
     def to_theta(eta: np.ndarray) -> np.ndarray:
         return a + (b - a) / (1.0 + np.exp(-eta))
 
+    def residuals(eta: np.ndarray) -> np.ndarray:
+        sim, _ = _sim(m_cal.with_params(dict(zip(param_ids, to_theta(eta)))), rs_cal, targets)
+        return np.where(mask, sim - np.nan_to_num(Ycal), np.nan)
+
+    # Observation errors of monthly aggregates are serially correlated; treating them as
+    # independent made posteriors ~2x too narrow. AR(1) errors per target series, with the
+    # coefficient rho estimated from residuals at the posterior mode (plug-in).
+    def log_lik(E: np.ndarray, ls: float, rho: float) -> float:
+        prev = np.vstack([np.full((1, E.shape[1]), np.nan), E[:-1]])
+        has_prev = np.isfinite(prev) & mask
+        U = np.where(has_prev, E - rho * np.nan_to_num(prev), E)[mask]
+        v = np.where(has_prev, 1.0 - rho ** 2, 1.0)[mask] * np.exp(2.0 * ls)
+        return -0.5 * float(np.sum(U ** 2 / v)) - 0.5 * float(np.sum(np.log(v)))
+
+    rho = 0.0
+
     def log_post(phi: np.ndarray) -> float:
         eta, ls = phi[:k], phi[k]
         if not np.all(np.isfinite(phi)) or np.any(np.abs(eta) > 30) or abs(ls) > 20:
             return -np.inf
         u = 1.0 / (1.0 + np.exp(-eta))
-        lp = float(np.sum(alpha * np.log(u) + beta_ * np.log1p(-u)))
-        lp += -0.5 * ((ls - log_sigma_mu) / log_sigma_sd) ** 2
-        sim, _ = _sim(m_cal.with_params(dict(zip(param_ids, to_theta(eta)))), rs_cal, targets)
-        r = (sim - np.nan_to_num(Ycal))[mask]
-        sig = np.exp(ls)
-        return lp - 0.5 * float(np.sum(r ** 2)) / sig ** 2 - n_obs * ls
+        lp = float(np.sum(alpha * np.log(u) + beta_ * np.log1p(-u))) - 0.5 * ((ls - log_sigma_mu) / log_sigma_sd) ** 2
+        return lp + log_lik(residuals(eta), ls, rho)
 
-    # 1) Posterior mode (MAP) and Laplace approximation as the initial proposal covariance
+    def neg(p: np.ndarray) -> float:
+        v = log_post(p)
+        return -v if np.isfinite(v) else 1e12
+
+    # 1) Posterior mode, then rho from its residuals, then the mode again under AR(1) errors
     from scipy.optimize import minimize
     eta_mode = np.log(mode_u / (1 - mode_u))
     phi0 = np.concatenate([eta_mode, [log_sigma_mu]])
-    opt = minimize(lambda p: -log_post(p) if np.isfinite(log_post(p)) else 1e12, phi0, method="BFGS",
-                   options={"maxiter": 200, "gtol": 1e-4})
-    phi_map = opt.x if np.isfinite(log_post(opt.x)) else phi0
-    H_inv = np.asarray(opt.hess_inv) if hasattr(opt, "hess_inv") else np.eye(d)
-    H_inv = 0.5 * (H_inv + H_inv.T)
-    w, V = np.linalg.eigh(H_inv)
-    C_laplace = (V * np.clip(w, 1e-6, 4.0)) @ V.T
+    opts = {"maxiter": 200, "gtol": 1e-4}
+    phi_map = minimize(neg, phi0, method="BFGS", options=opts).x
+    E = residuals(phi_map[:k])
+    pairs = np.isfinite(E[1:]) & np.isfinite(E[:-1])
+    if pairs.sum() > 3:
+        den = float(np.sum(np.where(pairs, E[:-1], 0.0) ** 2))
+        rho = float(np.clip(np.sum(np.where(pairs, E[1:] * E[:-1], 0.0)) / den, 0.0, 0.9)) if den > 0 else 0.0
+    phi_map = minimize(neg, phi_map, method="BFGS", options=opts).x
+    if not np.isfinite(log_post(phi_map)):
+        phi_map = phi0
 
+    # 2) Laplace covariance from a central finite-difference Hessian at the mode
+    h = 1e-3
+    f0 = neg(phi_map)
+    H = np.zeros((d, d))
+    for i in range(d):
+        ei = np.eye(d)[i] * h
+        H[i, i] = (neg(phi_map + ei) - 2 * f0 + neg(phi_map - ei)) / h ** 2
+        for j in range(i):
+            ej = np.eye(d)[j] * h
+            H[i, j] = H[j, i] = (neg(phi_map + ei + ej) - neg(phi_map + ei - ej) - neg(phi_map - ei + ej)
+                                 + neg(phi_map - ei - ej)) / (4 * h ** 2)
+    w, V = np.linalg.eigh(0.5 * (H + H.T))
+    C_laplace = (V / np.clip(w, 0.25, 1e8)) @ V.T  # variance capped at 4 on the logit scale (prior-dominated directions)
+    L_lap = np.linalg.cholesky(C_laplace)
+
+    # 3) Mixture kernel: independence proposals from a multivariate t alternate with random-walk
+    # steps. During burn-in it is built on the Laplace approximation; after burn-in it is rebuilt
+    # once from the pooled burn-in draws of all chains (mode-based Laplace shapes are poor for
+    # skewed, prior-dominated parameters) and then held fixed, so retained draws are exact MCMC.
     rng = np.random.default_rng(seed)
-    sd = 2.38 ** 2 / d
+    df_t, s_ind, s_rw = 5.0, 1.3, 2.38 / np.sqrt(d)
     chains = np.zeros((n_chains, n_iter, d))
     acc_post = np.zeros(n_chains)
-    adapt_from = max(100, burn // 4)  # discard the initial transient from the covariance estimate
-    L_lap = np.linalg.cholesky(C_laplace)
+    state = []
     for c in range(n_chains):
-        # Overdispersed start around the mode (1.5x Laplace scale) so that R-hat is meaningful
-        x = phi_map + 1.5 * (L_lap @ rng.standard_normal(d))
+        x = phi_map + 1.5 * (L_lap @ rng.standard_normal(d))  # overdispersed start so that R-hat is meaningful
         lp = log_post(x)
         if not np.isfinite(lp):
             x, lp = phi_map.copy(), log_post(phi_map)
-        mean = np.zeros(d); M2 = np.zeros((d, d)); n_seen = 0
-        log_scale = 0.0
-        L_chol = np.linalg.cholesky(sd * C_laplace)
-        start_am = adapt_from + 2 * d
-        for i in range(n_iter):
-            # Adaptive Metropolis during burn-in (Haario et al., 2001) with Robbins-Monro scale
-            # tuning toward 0.234 acceptance; the proposal is frozen after burn-in.
-            if start_am <= i < burn and i % 10 == 0:
-                C = np.exp(log_scale) * sd * (M2 / max(1, n_seen - 1) + 1e-8 * np.eye(d))
-                try:
-                    L_chol = np.linalg.cholesky(C)
-                except np.linalg.LinAlgError:
-                    pass
-            elif i < start_am and i % 10 == 0:
-                L_chol = np.linalg.cholesky(np.exp(log_scale) * sd * C_laplace)
-            prop = x + L_chol @ rng.standard_normal(d)
-            lpp = log_post(prop)
-            accepted = bool(np.log(rng.random()) < lpp - lp)
-            if accepted:
-                x, lp = prop, lpp
-                if i >= burn:
-                    acc_post[c] += 1
-            if i < burn:
-                log_scale = float(np.clip(log_scale + 0.5 * (float(accepted) - 0.234) / (i + 1.0) ** 0.6, -4.0, 2.0))
-            chains[c, i] = x
-            if adapt_from <= i < burn:
-                n_seen += 1
-                delta = x - mean
-                mean = mean + delta / n_seen
-                M2 = M2 + np.outer(delta, x - mean)
+        state.append([x, lp])
+
+    def run(lo: int, hi: int, centre: np.ndarray, L: np.ndarray) -> None:
+        L_ind = s_ind * L
+        L_inv = np.linalg.inv(L_ind)
+
+        def log_q(v: np.ndarray) -> float:
+            z = L_inv @ (v - centre)
+            return -0.5 * (df_t + d) * float(np.log1p(z @ z / df_t))
+
+        for c in range(n_chains):
+            x, lp = state[c]
+            lqx = log_q(x)
+            for i in range(lo, hi):
+                if i % 2 == 0:
+                    prop = centre + (L_ind @ rng.standard_normal(d)) / np.sqrt(rng.chisquare(df_t) / df_t)
+                    lpp, lqp = log_post(prop), log_q(prop)
+                    ratio = lpp - lp + lqx - lqp
+                else:
+                    prop = x + s_rw * (L @ rng.standard_normal(d))
+                    lpp = log_post(prop)
+                    ratio = lpp - lp
+                if np.log(rng.random()) < ratio:
+                    x, lp = prop, lpp
+                    lqx = log_q(x)
+                    if i >= burn:
+                        acc_post[c] += 1
+                chains[c, i] = x
+            state[c] = [x, lp]
+
+    run(0, burn, phi_map, L_lap)
+    centre, L_post = phi_map, L_lap
+    warm = chains[:, burn // 2:burn, :].reshape(-1, d)
+    if warm.shape[0] > 10 * d:
+        try:
+            L_post = np.linalg.cholesky(np.cov(warm, rowvar=False) + 1e-6 * np.eye(d))
+            centre = warm.mean(axis=0)
+        except np.linalg.LinAlgError:
+            pass
+    run(burn, n_iter, centre, L_post)
     acc = acc_post / max(1, n_iter - burn)
     post_eta = chains[:, burn:, :]
     post = post_eta.copy()
@@ -439,10 +486,10 @@ def calibrate_bayes(
              for j, s in enumerate(targets)}
     truth = dataset.get("truth") or {}
     return nan_to_none({
-        "method": "Bayesian calibration: scaled-Beta priors, Gaussian likelihood, adaptive Metropolis (Haario et al., 2001)",
+        "method": "Bayesian calibration: scaled-Beta priors, Gaussian AR(1) likelihood, Metropolis-Hastings (t-independence + random-walk mixture)",
         "backend": "numpy-adaptive-metropolis", "pymc_available": PYMC_AVAILABLE,
         "n_chains": n_chains, "n_iter": n_iter, "burn": burn, "seed": seed, "targets": targets,
-        "acceptance_rate": acc.tolist(), "parameters": rows,
+        "acceptance_rate": acc.tolist(), "parameters": rows, "error_ar1": rho,
         "sigma": {"mean": float(sig.mean()), "q05": float(np.quantile(sig, 0.05)), "q95": float(np.quantile(sig, 0.95))},
         "predictive": bands, "periods": dataset["periods"], "n_calibration": n_cal, "n_holdout": holdout,
         "converged": all((r["rhat"] is None or not np.isfinite(r["rhat"]) or r["rhat"] <= 1.1) for r in rows),
@@ -450,7 +497,7 @@ def calibrate_bayes(
         "truth": truth if dataset.get("data_class") == "SYNTHETIC" else None,
         "assumptions": [
             "Priors are scaled Beta distributions on bounded plausible intervals; they encode modelling assumptions, not evidence.",
-            "A single Gaussian error scale is shared by all normalised targets; errors are assumed independent.",
+            "A single Gaussian error scale is shared by all normalised targets; errors follow an AR(1) process in time with a coefficient estimated at the posterior mode.",
             "Posteriors are conditional on the model structure and on replayed context/intervention inputs.",
             "Short or noisy series yield posteriors close to the prior; this is reported per parameter.",
         ],

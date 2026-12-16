@@ -173,8 +173,10 @@ After editing coefficients the baseline is no longer an equilibrium; the Causal 
 - **Least squares**: θ̂ = argmin Σ_t (Y_t − Ŷ_t(θ))ᵀW(Y_t − Ŷ_t(θ)) + λ‖(θ − θ₀)/s‖²,
   bounded trust-region reflective; Cov ≈ σ̂²(JᵀJ)⁻¹.
 - **Bayesian**: P(θ|D) ∝ P(D|θ)P(θ); scaled-Beta priors on bounded intervals sampled in logit
-  space (Jacobian included), Gaussian likelihood with unknown σ (log-normal prior), MAP +
-  Laplace initialisation, adaptive Metropolis (Haario et al., 2001), split-R̂ and ESS.
+  space (Jacobian included), Gaussian likelihood with unknown σ (log-normal prior) and AR(1)
+  errors per target series (ρ estimated at the MAP), MAP + finite-difference Laplace
+  initialisation, Metropolis-Hastings mixing t-independence and random-walk proposals (kernel
+  rebuilt once from pooled burn-in draws, then fixed), split-R̂ and ESS.
 
 In calibration replay, observed context is replayed as input except for *responsive* context
 indicators (H, TR, IF), which are anchored at their first observation and fitted as targets —

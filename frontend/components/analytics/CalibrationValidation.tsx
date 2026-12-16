@@ -127,9 +127,9 @@ export function BayesTab() {
   const { datasets, meta } = useApp();
   const [ds, setDs] = useState(datasets[0]?.id ?? "");
   const [params, setParams] = useState<string[] | null>(null);
-  const [chains, setChains] = useState(3);
-  const [iters, setIters] = useState(3000);
-  const [burn, setBurn] = useState(1000);
+  const [chains, setChains] = useState(4);
+  const [iters, setIters] = useState(800);
+  const [burn, setBurn] = useState(200);
   const [res, setRes] = useState<BayesResult | null>(null);
   const [target, setTarget] = useState("T");
   const { busy, err, wrap } = useBusy();

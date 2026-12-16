@@ -662,9 +662,9 @@ def cal_lsq(body: CalBody, ws: str = Depends(workspace)) -> dict[str, Any]:
 
 
 class BayesBody(CalBody):
-    n_chains: int = Field(default=3, ge=1, le=6)
-    n_iter: int = Field(default=3000, ge=200, le=20000)
-    burn: int = Field(default=1000, ge=0)
+    n_chains: int = Field(default=4, ge=1, le=6)
+    n_iter: int = Field(default=800, ge=200, le=20000)
+    burn: int = Field(default=200, ge=0)
     seed: int = 11
     backend: Literal["numpy", "pymc"] = "numpy"
     concentration: float = Field(default=6.0, ge=2.5, le=200)
