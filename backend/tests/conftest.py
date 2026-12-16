@@ -1,7 +1,16 @@
 import sys
 from pathlib import Path
 
+import os
+
 import pytest
+
+# The suite only ever writes to a database named for tests: a developer's exported production
+# DATABASE_URL must not be wiped by `pytest`.
+if os.environ.get("TEST_DATABASE_URL"):
+    os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
+else:
+    os.environ.pop("DATABASE_URL", None)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 

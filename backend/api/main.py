@@ -109,11 +109,11 @@ def _seed_unlocked(ws: str) -> None:
         sc = instantiate_template(cfg, t["id"])
         sc["labels"] = t["labels"]
         sc["id"] = f"{t['id'].lower()}_{ws}"  # deterministic: every hosting instance seeds the same ids
-        db.upsert_scenario(ws, sc)
+        db.upsert_scenario(ws, sc, overwrite=False)  # a late parallel seed must not undo user edits
     ds = generate(cfg, months=36, seed=42, name="Synthetic demonstration series (seed 42)")
     ds["id"] = f"ds_seed_{ws}"
     ds["quality"] = quality_report(ds)
-    db.save_dataset(ws, ds)
+    db.save_dataset(ws, ds, overwrite=False)
     db.mark_seeded(ws)
 
 

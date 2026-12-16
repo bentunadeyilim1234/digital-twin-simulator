@@ -113,3 +113,47 @@ def test_reconnects_after_connection_drop(store):
     db.create_workspace(ws, {"a": 1})
     db._pg_state["conn"].close()  # what Neon does to an idle connection
     assert db.get_workspace(ws)["id"] == ws
+
+
+# ----------------------------------------------------------------------------- final-review fixes
+def test_suite_never_uses_ambient_database_url():
+    # a developer's exported production DATABASE_URL must never be what the suite writes to
+    assert os.environ.get("DATABASE_URL") in (None, os.environ.get("TEST_DATABASE_URL"))
+
+
+def test_scenarios_list_in_creation_order_within_one_second(tmp_db):
+    c = _client("burst")
+    made = [c.post("/api/scenarios", json={"template_id": "S1", "name": n}).json()["id"] for n in "ABCDEFGH"]
+    listed = [s["id"] for s in c.get("/api/scenarios").json()]
+    assert [i for i in listed if i in made] == made
+
+
+def test_reseed_does_not_overwrite_user_edits(tmp_db):
+    from api import db, main
+    main._seed_unlocked("keep")
+    sc = db.get_scenario("keep", "s0_keep")
+    db.upsert_scenario("keep", {**sc, "name": "Edited by user"})
+    main._seed_unlocked("keep")  # a parallel instance finishing its seed late
+    assert db.get_scenario("keep", "s0_keep")["name"] == "Edited by user"
+
+
+def test_postgres_connect_has_timeout(monkeypatch):
+    import pg8000.dbapi
+    from api import db
+    seen = {}
+
+    class Fake:
+        def cursor(self):
+            return self
+
+        def execute(self, *a):
+            pass
+
+        commit = rollback = execute
+
+    def fake_connect(**kw):
+        seen.update(kw)
+        return Fake()
+    monkeypatch.setattr(pg8000.dbapi, "connect", fake_connect)
+    db._pg_connect("postgresql://u:p@h:5432/d?sslmode=require")
+    assert seen.get("timeout") and seen["timeout"] <= 15

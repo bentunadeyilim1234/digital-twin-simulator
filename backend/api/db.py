@@ -33,7 +33,7 @@ CREATE INDEX IF NOT EXISTS ix_runs_ws ON runs(workspace, kind);
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")  # also the list order key
 
 
 def new_id(prefix: str) -> str:
@@ -89,6 +89,7 @@ def _pg_connect(url: str) -> Any:
     sslmode = parse_qs(u.query).get("sslmode", ["disable"])[0]
     raw = pg8000.dbapi.connect(user=unquote(u.username or ""), password=unquote(u.password or ""), host=u.hostname or "localhost",
                                port=u.port or 5432, database=u.path.lstrip("/"),
+                               timeout=10,  # a half-open socket must not stall every request behind _LOCK
                                ssl_context=ssl.create_default_context() if sslmode in ("require", "verify-ca", "verify-full") else None)
     for stmt in (x.strip() for x in SCHEMA.split(";")):
         if stmt:
@@ -180,7 +181,7 @@ def get_scenario(ws: str, sid: str) -> Optional[dict[str, Any]]:
     return None if r is None else {**json.loads(r["json"]), "created_at": r["created_at"], "updated_at": r["updated_at"]}
 
 
-def upsert_scenario(ws: str, sc: dict[str, Any]) -> dict[str, Any]:
+def upsert_scenario(ws: str, sc: dict[str, Any], overwrite: bool = True) -> dict[str, Any]:
     sc = {k: v for k, v in sc.items() if k not in ("created_at", "updated_at")}
     if not sc.get("id"):
         sc["id"] = new_id("scn")
@@ -188,8 +189,9 @@ def upsert_scenario(ws: str, sc: dict[str, Any]) -> dict[str, Any]:
     with conn() as c:
         # the WHERE keeps another workspace's row with the same id untouched
         c.execute("INSERT INTO scenarios(id, workspace, name, json, created_at, updated_at) VALUES (?,?,?,?,?,?) "
-                  "ON CONFLICT(id) DO UPDATE SET name=excluded.name, json=excluded.json, updated_at=excluded.updated_at "
-                  "WHERE scenarios.workspace=excluded.workspace", (sc["id"], ws, sc["name"], json.dumps(sc), t, t))
+                  + ("ON CONFLICT(id) DO UPDATE SET name=excluded.name, json=excluded.json, updated_at=excluded.updated_at "
+                     "WHERE scenarios.workspace=excluded.workspace" if overwrite else "ON CONFLICT(id) DO NOTHING"),
+                  (sc["id"], ws, sc["name"], json.dumps(sc), t, t))
     return get_scenario(ws, sc["id"])  # type: ignore[return-value]
 
 
@@ -217,13 +219,14 @@ def get_dataset(ws: str, did: str) -> Optional[dict[str, Any]]:
     return None if r is None else json.loads(r["json"])
 
 
-def save_dataset(ws: str, ds: dict[str, Any]) -> dict[str, Any]:
+def save_dataset(ws: str, ds: dict[str, Any], overwrite: bool = True) -> dict[str, Any]:
     ds = dict(ds)
     ds["id"] = ds.get("id") or new_id("ds")
     with conn() as c:
         c.execute("INSERT INTO datasets(id, workspace, name, data_class, json, created_at) VALUES (?,?,?,?,?,?) "
-                  "ON CONFLICT(id) DO UPDATE SET name=excluded.name, data_class=excluded.data_class, json=excluded.json "
-                  "WHERE datasets.workspace=excluded.workspace", (ds["id"], ws, ds["name"], ds["data_class"], json.dumps(ds), now()))
+                  + ("ON CONFLICT(id) DO UPDATE SET name=excluded.name, data_class=excluded.data_class, json=excluded.json "
+                     "WHERE datasets.workspace=excluded.workspace" if overwrite else "ON CONFLICT(id) DO NOTHING"),
+                  (ds["id"], ws, ds["name"], ds["data_class"], json.dumps(ds), now()))
     return ds
 
 
