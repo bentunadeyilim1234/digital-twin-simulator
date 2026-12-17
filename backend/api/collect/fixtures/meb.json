@@ -1,0 +1,6 @@
+{"draw": 1, "recordsTotal": 4, "recordsFiltered": 4, "data": [
+ {"OKUL_ADI": "ANKARA - ÇANKAYA - Örnek Çınar İlkokulu", "HOST": "ornekcinarilkokulu", "YOL": "06/01/900001"},
+ {"OKUL_ADI": "ANKARA - ÇANKAYA - Örnek Çınar Ortaokulu", "HOST": "ornekcinarortaokulu", "YOL": "06/01/900002"},
+ {"OKUL_ADI": "ANKARA - KEÇİÖREN - Örnek Fen Lisesi", "HOST": "ornekfenlisesi", "YOL": "06/02/900003"},
+ {"OKUL_ADI": "ANKARA - KEÇİÖREN - Örnek Anaokulu", "HOST": "ornekanaokulu", "YOL": "06/02/900004"}
+]}
