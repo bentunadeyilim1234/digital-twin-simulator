@@ -531,6 +531,43 @@ def compare(body: CompareBody, ws: str = Depends(workspace)) -> dict[str, Any]:
     return out
 
 
+class RecBody(BaseModel):
+    scenario: dict[str, Any]
+    intensity: float = Field(default=0.5, ge=0.0, le=1.0)
+
+
+@app.post("/api/recommendations")
+def recommendations(body: RecBody, ws: str = Depends(workspace)) -> dict[str, Any]:
+    """Add each intervention alone at `intensity` (or keep a stronger current one) and rank by score gain per staff-hour."""
+    cfg = _cfg(ws)
+    sc = body.scenario
+    ds = _dataset_or_404(ws, sc.get("dataset_id"))
+    base = simulate(cfg, sc, ds)
+    N = base["horizon"]
+    hours0 = base["resources"]["program_hours_total"]
+    doms = {k: base["indices"][k][N] for k in ("ENV", "SOC", "ORG", "SUP")}
+    items = []
+    for iv in cfg["interventions"]:
+        key = iv["key"]
+        cur = [x for x in sc.get("interventions") or [] if x.get("key") == key]
+        level = max([body.intensity] + [float(x.get("intensity") or 0) for x in cur])
+        if level > body.intensity or any(float(x.get("intensity") or 0) == level for x in cur):
+            r = base  # already at or above the suggested strength: nothing to add
+        else:
+            alt = {**sc, "interventions": [x for x in sc.get("interventions") or [] if x.get("key") != key]
+                   + [{"key": key, "intensity": level, "start_month": 1, "ramp_months": 2, "end_month": None}]}
+            r = simulate(cfg, alt, ds)
+        extra = max(0.0, r["resources"]["program_hours_total"] - hours0)
+        gain = (r["indices"]["TOTAL"][N] or 0.0) - (base["indices"]["TOTAL"][N] or 0.0)
+        items.append({"key": key, "intensity": level, "total_gain": gain,
+                      "domain_gain": {k: (r["indices"][k][N] or 0.0) - (v or 0.0) for k, v in doms.items()},
+                      "hours_per_month": extra / N,
+                      "gain_per_100h": 100 * gain / extra if extra > 1e-9 else 0.0})
+    items.sort(key=lambda i: (i["gain_per_100h"], i["total_gain"]), reverse=True)
+    return {"base_total_end": base["indices"]["TOTAL"][N], "domains_end": doms,
+            "weakest_domain": min(doms, key=lambda k: doms[k] if doms[k] is not None else 1.0), "items": items}
+
+
 @app.get("/api/runs")
 def runs(kind: Optional[str] = None, limit: int = 50, ws: str = Depends(workspace)) -> list[dict[str, Any]]:
     return db.list_runs(ws, kind, min(200, max(1, limit)))
