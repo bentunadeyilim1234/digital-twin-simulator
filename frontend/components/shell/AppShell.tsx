@@ -142,7 +142,7 @@ function Boot({ children }: { children: ReactNode }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   // The simple screen at "/" has its own top bar and no sidebar.
-  if (path === "/") return <I18nProvider><Boot>{children}</Boot></I18nProvider>;
+  if (path === "/" || path === "/kvkk") return <I18nProvider><Boot>{children}</Boot></I18nProvider>;
   return <AdvancedShell>{children}</AdvancedShell>;
 }
 

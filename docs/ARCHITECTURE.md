@@ -57,11 +57,26 @@ The browser keeps a random workspace id in `localStorage`; new workspaces are se
 atomically with S0–S4 and a synthetic dataset; seeded ids are deterministic (`s0_<ws>`,
 `ds_seed_<ws>`) and seeding is idempotent, so parallel hosting instances agree.
 
+## School data (`backend/api/schools.py`, `backend/api/collect/`)
+
+- Tables `schools` and `school_values` are scoped to the workspace; `meb_cache` (public MEB list per province, 30 days) is shared.
+- One small module per source: `meb.py` (POST `okullar_ajax.php`, DataTables paging, tolerant row parser — verify the request
+  fields live), `website.py` (robots.txt, at most 2 pages of `*.meb.k12.tr`, counts and map coordinates), `weather.py`
+  (Open-Meteo forecast with 92 past days, air quality, geocoding; low-confidence comfort estimate for E), `http.py`
+  (User-Agent, 10 s timeout, 3 MB cap, fixture mode). A failing source is reported and the others continue.
+- Only `https://<okul>.meb.k12.tr` addresses are crawled, which also keeps the collector from reaching arbitrary hosts.
+- Documents (`documents.py`): CSV/XLSX/text PDF ≤ 10 MB read in memory; privacy guard on table columns; identifiers masked
+  before any AI call; the response holds proposals only; `…/documents/confirm` stores the values the user accepts.
+- `ai.py`: one OpenAI-compatible `/chat/completions` call via `urllib`; JSON replies are parsed and validated, invalid ones rejected.
+
 ## Frontend
 
 - Next.js 16 App Router, TypeScript, Tailwind 4, Radix primitives styled shadcn-style.
 - `lib/i18n` — centralised dictionaries; Turkish default; parity enforced by a unit test.
 - `lib/store.ts` — zustand: config, scenarios, datasets, active scenario, last comparison.
+- Simple mode: `components/simple/*`, pure helpers in `lib/simple.ts` (controls ↔ scenario, score, season, colours),
+  `lib/useSimulation.ts` (debounced simulate + no-action reference + recommendations, stale responses dropped),
+  `lib/school.ts` (active school per browser in localStorage).
 - Charts: Recharts (single y-axis, crosshair tooltips, P5–P95 range bands, table view toggle);
   validated dark categorical palette; scenario colours follow the entity, not rank.
 - 3D: React Three Fiber + drei, `frameloop="demand"` (renders only on change), lazy-loaded via

@@ -17,6 +17,8 @@ and inspect an illustrative 3D school linked to the simulation outputs.
 
 | Capability | Where |
 |---|---|
+| **Simple mode (default home page):** plain-language readiness score 0–100, procedural 3D school with seasons and weather, action cards, "god hand" starting state and outside conditions, month-by-month playback, model-based recommendations | `/` (advanced pages under "Gelişmiş mod") |
+| **School data:** pick a school from the MEB public list, collect public data (MEB list, school website with robots.txt, Open-Meteo weather and air quality), completeness panel, manual entry, aggregate documents read in memory only, optional AI gateway, KVKK notice | `/` → school picker / data badge, `/kvkk` |
 | 16 variables in 4 domains, model-calculated / manual-override modes | Variables page, `backend/config/model_config.json` |
 | Editable causal graph (H1–H10 + supporting relationships, evidence classes, loops R1/B1, custom edges) driving the same matrices the simulator uses | Causal Model page |
 | Deterministic monthly engine: `X(t+1) = clip[X + Λ(X* − X)]`, `X* = clip[b + AX + ΓZ + ΠY + BU + GD]` | `backend/twin_engine/simulator.py` |
@@ -76,6 +78,10 @@ size limit; `backend/requirements.txt` (Docker, local dev) must list the same pa
 **Storage:** add a Postgres database to the Vercel project (Marketplace → Neon); the integration sets
 `DATABASE_URL` and the backend uses it automatically (pure-Python `pg8000` driver). Without
 `DATABASE_URL` the backend falls back to SQLite in `/tmp`, which is per instance and not durable.
+**AI (optional):** set `AI_BASE_URL` (e.g. `https://integrate.api.nvidia.com/v1`), `AI_API_KEY` and `AI_MODEL` as
+environment variables of the backend service to enable document reading for PDFs and the "Açıkla (AI)" button. Without them
+the AI features are hidden and everything else works. **Offline demo of the collectors:** `TWIN_COLLECT_FIXTURES=1` answers
+every outbound request from `backend/api/collect/fixtures/` (used by the end-to-end tests).
 
 **Alternative (separate hosts)** — deploy `backend/Dockerfile` (build context = repository
 root; `render.yaml` is a Render blueprint with a persistent disk) and run the frontend with

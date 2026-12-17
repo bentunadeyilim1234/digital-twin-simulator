@@ -1,6 +1,9 @@
 "use client";
 
-import { Pause, Play, RotateCcw, Sun, Snowflake, Leaf, Flower2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Pause, Play, RotateCcw, Sparkles, Sun, Snowflake, Leaf, Flower2 } from "lucide-react";
+import { api } from "@/lib/api";
+import type { Weather } from "@/lib/school";
 import { useI18n } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import { DOMAINS, dots, monthToSeason, score, status, type Season } from "@/lib/simple";
@@ -94,7 +97,42 @@ export function Player({ month, horizon, playing, speed, onMonth, onPlaying, onS
   );
 }
 
-export function Recommendations({ recs, horizon }: { recs: Recs | null; horizon: number }) {
+function Explain({ recs, run, ref0, horizon }: { recs: Recs; run: SimResult | null; ref0: SimResult | null; horizon: number }) {
+  const { t, lang } = useI18n();
+  const [enabled, setEnabled] = useState(false);
+  const [text, setText] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { void api.get<{ configured: boolean }>("/ai/status").then((r) => setEnabled(r.configured)).catch(() => setEnabled(false)); }, []);
+  if (!enabled || !run) return null;
+  const go = async () => {
+    setBusy(true);
+    const N = run.horizon;
+    const summary: Record<string, number | string | null> = {
+      months: horizon, score_end: score(run.indices.TOTAL[N]), score_without_actions: ref0 ? score(ref0.indices.TOTAL[N]) : null,
+      weakest_area: recs.weakest_domain,
+      ...Object.fromEntries(["ENV", "SOC", "ORG", "SUP"].map((d) => [`area_${d}`, score(run.indices[d]?.[N])])),
+      ...Object.fromEntries(recs.items.slice(0, 3).map((i, n) => [`suggestion_${n + 1}`, `${i.key} +${Math.round(i.total_gain * 1000) / 10} points, ${Math.round(i.hours_per_month)} h/month`])),
+    };
+    try {
+      setText((await api.post<{ text: string }>("/ai/explain", { summary, lang })).text);
+    } catch (e) {
+      setText(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-3 border-t border-line pt-2">
+      <button onClick={() => void go()} disabled={busy} className="flex items-center gap-1 text-xs text-accent hover:underline" data-testid="ai-explain">
+        <Sparkles size={13} /> {t("school.explain")} {busy && <Spinner />}
+      </button>
+      <p className="mt-0.5 text-[11px] text-muted">{t("school.explainNote")}</p>
+      {text && <p className="mt-1.5 whitespace-pre-line text-[13px] text-ink-2">{text}</p>}
+    </div>
+  );
+}
+
+export function Recommendations({ recs, horizon, run, ref0 }: { recs: Recs | null; horizon: number; run: SimResult | null; ref0: SimResult | null }) {
   const { t, pick } = useI18n();
   const config = useApp((s) => s.config)!;
   const name = (k: string) => pick(config.interventions.find((i) => i.key === k)?.labels, k);
@@ -120,6 +158,7 @@ export function Recommendations({ recs, horizon }: { recs: Recs | null; horizon:
               );
             })}
           </ol>
+          <Explain recs={recs} run={run} ref0={ref0} horizon={horizon} />
         </>
       )}
     </section>
@@ -128,7 +167,7 @@ export function Recommendations({ recs, horizon }: { recs: Recs | null; horizon:
 
 const SEASON_ICON: Record<Season, typeof Sun> = { winter: Snowflake, spring: Flower2, summer: Sun, autumn: Leaf };
 
-export function EnvironmentCard({ run, month }: { run: SimResult | null; month: number }) {
+export function EnvironmentCard({ run, month, weather, eSource }: { run: SimResult | null; month: number; weather: Weather | null; eSource: string | null }) {
   const { t } = useI18n();
   const config = useApp((s) => s.config)!;
   const season = monthToSeason(config.time.calendar_start_month, month);
@@ -145,7 +184,18 @@ export function EnvironmentCard({ run, month }: { run: SimResult | null; month: 
         <span className="text-ink-2" title={t("simple.vars.E")}>{t("simple.comfort")}</span>
         <span className="tabular-nums text-ink">{score(e) ?? "–"} / 100</span>
       </div>
-      <div className="mt-0.5 text-[11px] text-muted">{t("simple.sourceDefault")}</div>
+      <div className="mt-0.5 text-[11px] text-muted">
+        {eSource?.startsWith("tahmini") ? t("school.comfortEstimated") : eSource && eSource !== "varsayılan" ? `${t(`school.source.${eSource.split(":")[0]}`)}` : t("simple.sourceDefault")}
+      </div>
+      {weather && (
+        <div className="mt-2 space-y-0.5 border-t border-line pt-2 text-xs text-ink-2" data-testid="weather">
+          <div className="flex justify-between"><span>{t("school.temp")}</span><span className="tabular-nums text-ink">{weather.temperature ?? "–"} °C</span></div>
+          <div className="flex justify-between"><span>{t("school.humidity")}</span><span className="tabular-nums text-ink">{weather.humidity ?? "–"} %</span></div>
+          <div className="flex justify-between"><span>{t("school.air")}</span>
+            <span className={cn("tabular-nums", (weather.pm2_5 ?? 0) > 25 ? "text-[#f0c070]" : "text-ink")}>{weather.pm2_5 ?? "–"} µg/m³</span></div>
+          <div className="text-[11px] text-muted">{t("school.weatherSource", { time: weather.time ?? "" })}</div>
+        </div>
+      )}
     </section>
   );
 }

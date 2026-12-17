@@ -187,3 +187,38 @@ test("simple mode: actions change the score, playback advances, advanced mode ro
   await expect(page).toHaveURL(/\/$/);
   await expect(score).toHaveText(/^\d+$/);
 });
+
+test("school data: pick a school, collect public data, enter values, read a document", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("simple-score")).toHaveText(/^\d+$/);
+  await page.getByTestId("school-picker").click();
+  await page.getByTestId("school-q").fill("çınar ilk");
+  await page.getByTestId("school-search").click();
+  await page.getByTestId("school-results").getByRole("button").first().click();
+  await expect(page.getByTestId("collect-progress")).toContainText("Okul web sitesi");
+  await page.getByTestId("collect-done").click();
+  await expect(page.getByTestId("school-picker")).toContainText("Örnek Çınar İlkokulu");
+  await expect(page.getByTestId("data-badge")).toContainText("0/16");
+  await expect(page.getByTestId("weather")).toContainText("35");
+
+  const before = await page.getByTestId("simple-score").innerText();
+  await page.getByTestId("data-badge").click();
+  await page.getByTestId("edit-T").click();
+  await page.getByTestId("raw-T").fill("1.2");
+  await page.getByTestId("save-T").click();
+  await expect(page.getByTestId("data-summary")).toContainText("1/16");
+
+  await page.getByTestId("doc-file").setInputFiles({ name: "anket.csv", mimeType: "text/csv", buffer: Buffer.from("period,C,H\n2026-05,0.7,0.66\n") });
+  await expect(page.getByTestId("doc-read")).toBeDisabled(); // consent first
+  await page.getByTestId("doc-consent").check();
+  await page.getByTestId("doc-read").click();
+  await expect(page.getByTestId("doc-proposals")).toContainText("70");
+  await page.getByTestId("doc-confirm").click();
+  await expect(page.getByTestId("data-summary")).toContainText("3/16");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("data-badge")).toContainText("3/16");
+  await expect(page.getByTestId("simple-score")).not.toHaveText(before); // lower starting trust shows in the score
+
+  await page.getByTestId("kvkk-link").click();
+  await expect(page.getByTestId("kvkk")).toContainText("bellekte");
+});

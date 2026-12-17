@@ -131,8 +131,22 @@ function Car({ x, z, c }: { x: number; z: number; c: string }) {
   );
 }
 
-export default function SchoolWorld({ tints, season, haze = 0, floors = 3, classroomsPerWing = 8, selected, onSelect }: {
-  tints: Record<ZoneId, string>; season: Season; haze?: number; floors?: number; classroomsPerWing?: number;
+function Precip({ kind }: { kind: "rain" | "snow" }) {
+  const pos = useMemo(() => {
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    return Float32Array.from({ length: 2400 * 3 }, (_, i) => (i % 3 === 1 ? rnd() * 14 : (rnd() - 0.5) * 40));
+  }, []);
+  return (
+    <points>
+      <bufferGeometry><bufferAttribute attach="attributes-position" args={[pos, 3]} /></bufferGeometry>
+      <pointsMaterial color={kind === "snow" ? "#ffffff" : "#a9c6e8"} size={kind === "snow" ? 0.12 : 0.06} transparent opacity={0.85} depthWrite={false} />
+    </points>
+  );
+}
+
+export default function SchoolWorld({ tints, season, haze = 0, precip = null, floors = 3, classroomsPerWing = 8, selected, onSelect }: {
+  tints: Record<ZoneId, string>; season: Season; haze?: number; precip?: "rain" | "snow" | null; floors?: number; classroomsPerWing?: number;
   selected: ZoneId | null; onSelect: (z: ZoneId | null) => void;
 }) {
   const [hovered, setHovered] = useState<ZoneId | null>(null);
@@ -276,8 +290,10 @@ export default function SchoolWorld({ tints, season, haze = 0, floors = 3, class
 
       {trees.map((t, i) => <Tree key={i} x={t.x} z={t.z} s={t.s} conifer={t.conifer} winter={winter} color={S.leaves[t.k % S.leaves.length]} />)}
 
+      {precip && <Precip kind={precip} />}
+
       <OrbitControls makeDefault target={[0, 0.8, -D - 1]} enableDamping={false} minDistance={10} maxDistance={60} maxPolarAngle={Math.PI / 2.2} />
-      <Invalidator deps={[tintKey, season, haze, selected, hovered, floors, classroomsPerWing]} />
+      <Invalidator deps={[tintKey, season, haze, precip, selected, hovered, floors, classroomsPerWing]} />
     </Canvas>
   );
 }

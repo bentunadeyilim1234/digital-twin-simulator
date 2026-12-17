@@ -9,11 +9,14 @@ import { scenarioName, useApp } from "@/lib/store";
 import { api } from "@/lib/api";
 import { controlsFromScenario, levelColor, monthToSeason, scenarioFromControls, score, type Controls } from "@/lib/simple";
 import { useSimulation } from "@/lib/useSimulation";
+import { hazeFromPm, roomsPerWing, useActiveSchool } from "@/lib/school";
 import { ZONES, zoneById, zoneIndicators, zoneLevel, type ZoneId } from "@/lib/zones";
 import type { Scenario } from "@/lib/types";
 import { LangSwitch } from "@/components/shell/AppShell";
 import { Button, cn, ErrorBox, Toast } from "@/components/ui";
 import { ActionCards, GodHand } from "./Controls";
+import { DataPanel } from "./DataPanel";
+import { SchoolPicker } from "./SchoolPicker";
 import { EnvironmentCard, Player, Recommendations, ScorePanel } from "./Panels";
 
 const SchoolWorld = dynamic(() => import("./SchoolWorld"), { ssr: false });
@@ -54,7 +57,15 @@ export function SimplePage() {
   const baseline = scenarios.find((s) => s.is_baseline) ?? scenarios[0] ?? null;
   const presets = scenarios.filter((s) => s.template_id);
   const [baseId, setBaseId] = useState<string | null>(null);
-  const base: Scenario | null = scenarios.find((s) => s.id === baseId) ?? baseline;
+  const active = useActiveSchool();
+  const picked: Scenario | null = scenarios.find((s) => s.id === baseId) ?? baseline;
+  // With a school chosen, its values (or marked defaults) are the starting state of every scenario.
+  const schoolInit = active.scenario?.scenario.initial_state;
+  const base = useMemo<Scenario | null>(
+    () => (picked && schoolInit ? { ...picked, initial_state: { ...schoolInit } } : picked),
+    [picked, schoolInit],
+  );
+  const baseKey = base ? `${base.id}|${JSON.stringify(base.initial_state)}` : "";
   const [controls, setControls] = useState<Controls | null>(null);
   const [month, setMonth] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -68,7 +79,7 @@ export function SimplePage() {
     if (base) setControls(controlsFromScenario(base));
     setMonth(0);
     setPlaying(false);
-  }, [base?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- reset only when another scenario is picked, not on list refresh
+  }, [baseKey]); // eslint-disable-line react-hooks/exhaustive-deps -- reset on another scenario or school data, not on list refresh
 
   const { run, ref, recs, error, busy } = useSimulation(base, controls);
   const horizon = run?.horizon ?? controls?.horizon ?? 12;
@@ -111,7 +122,11 @@ export function SimplePage() {
       <header className="sticky top-0 z-20 border-b border-line bg-plane/95 backdrop-blur">
         <div className="flex h-12 items-center gap-3 px-4">
           <div className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#13294a] text-[11px] font-bold text-[#9ec5f4]" aria-hidden>DT</div>
-          <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{t("simple.title")}</h1>
+          <h1 className="hidden min-w-0 truncate text-sm font-semibold text-ink md:block">{t("simple.title")}</h1>
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <SchoolPicker school={active.school} onPick={active.setId} />
+            <DataPanel key={active.school?.id ?? "none"} school={active.school} sources={active.scenario?.sources ?? null} onChange={() => void active.reload()} />
+          </div>
           <LangSwitch />
           <Link href="/overview" data-testid="to-advanced" className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-ink-2 hover:text-ink">
             <Settings2 size={13} /> <span className="hidden sm:inline">{t("simple.toAdvanced")}</span>
@@ -119,7 +134,8 @@ export function SimplePage() {
         </div>
         <div className="flex items-center gap-2 border-t border-[#3a2f17] bg-[#1a160d] px-4 py-1 text-[11px] text-[#e7c27a]" data-testid="synthetic-banner">
           <TriangleAlert size={13} className="shrink-0" />
-          <span className="line-clamp-2">{t("simple.notice")}</span>
+          <span className="line-clamp-2" title={t("simple.notice")}>{active.school ? t("simple.noticeSchool") : t("simple.notice")}</span>
+          <Link href="/kvkk" className="ml-auto shrink-0 underline" data-testid="kvkk-link">KVKK</Link>
         </div>
       </header>
 
@@ -127,7 +143,9 @@ export function SimplePage() {
         <div className="contents min-w-0 lg:block lg:space-y-3">
           <div className="relative order-1 h-[52vh] min-h-[320px] overflow-hidden rounded-lg border border-line bg-[#9fc3e0] lg:h-[62vh]">
             {webgl ? (
-              <SchoolWorld tints={tints} season={season} selected={zone} onSelect={setZone} />
+              <SchoolWorld tints={tints} season={season} selected={zone} onSelect={setZone}
+                haze={hazeFromPm(active.school?.weather?.pm2_5)} precip={active.school?.weather?.precip_kind ?? null}
+                classroomsPerWing={roomsPerWing(active.school?.classrooms)} />
             ) : (
               <div className="grid h-full place-items-center p-6 text-center text-sm text-[#13294a]">{t("simple.noWebgl")}</div>
             )}
@@ -136,8 +154,8 @@ export function SimplePage() {
           </div>
           <div className="order-2"><Player month={m} horizon={horizon} playing={playing} speed={speed} onMonth={setMonth} onPlaying={setPlaying} onSpeed={setSpeed} /></div>
           <div className="order-7 grid gap-3 md:grid-cols-[minmax(0,1fr)_240px]">
-            <Recommendations recs={recs} horizon={horizon} />
-            <EnvironmentCard run={run} month={m} />
+            <Recommendations recs={recs} horizon={horizon} run={run} ref0={ref} />
+            <EnvironmentCard run={run} month={m} weather={active.school?.weather ?? null} eSource={active.scenario?.sources.E ?? null} />
           </div>
         </div>
 

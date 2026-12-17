@@ -25,7 +25,7 @@ export default defineConfig({
       cwd: "../backend",
       url: "http://127.0.0.1:8000/api/health",
       reuseExistingServer: true,
-      env: { TWIN_DB_PATH: dbPath },
+      env: { TWIN_DB_PATH: dbPath, TWIN_COLLECT_FIXTURES: "1" }, // collectors answer from recorded fixtures
       timeout: 60_000,
     },
     {
