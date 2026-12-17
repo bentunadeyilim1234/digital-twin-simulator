@@ -35,6 +35,6 @@ def tmp_db(tmp_path, monkeypatch):
     if os.environ.get("DATABASE_URL"):  # suite run against Postgres: start each test empty
         from api import db
         with db.conn() as c:
-            for t in ("runs", "datasets", "scenarios", "workspaces"):
+            for t in ("runs", "datasets", "scenarios", "workspaces", "schools", "school_values", "meb_cache"):
                 c.execute(f"DELETE FROM {t}")
     return tmp_path / "test.sqlite3"

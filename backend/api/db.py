@@ -29,6 +29,11 @@ CREATE TABLE IF NOT EXISTS datasets (id TEXT PRIMARY KEY, workspace TEXT NOT NUL
 CREATE INDEX IF NOT EXISTS ix_ds_ws ON datasets(workspace);
 CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, workspace TEXT NOT NULL, kind TEXT NOT NULL, name TEXT, scenario_ids TEXT, summary_json TEXT, json TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_runs_ws ON runs(workspace, kind);
+CREATE TABLE IF NOT EXISTS schools (id TEXT PRIMARY KEY, workspace TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_school_ws ON schools(workspace);
+CREATE TABLE IF NOT EXISTS school_values (id TEXT PRIMARY KEY, workspace TEXT NOT NULL, school_id TEXT NOT NULL, variable TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_sv_school ON school_values(workspace, school_id);
+CREATE TABLE IF NOT EXISTS meb_cache (key TEXT PRIMARY KEY, json TEXT NOT NULL, fetched_at TEXT NOT NULL);
 """
 
 
@@ -277,6 +282,69 @@ def delete_run(ws: str, rid: str) -> bool:
 
 def reset_workspace(ws: str) -> None:
     with conn() as c:
-        for t in ("scenarios", "datasets", "runs"):
+        for t in ("scenarios", "datasets", "runs", "schools", "school_values"):
             c.execute(f"DELETE FROM {t} WHERE workspace=?", (ws,))
         c.execute("DELETE FROM workspaces WHERE id=?", (ws,))
+
+
+# ----------------------------------------------------------------------------- schools (workspace-scoped)
+def save_school(ws: str, school: dict[str, Any]) -> dict[str, Any]:
+    school = {k: v for k, v in school.items() if k not in ("created_at", "updated_at", "values")}
+    if not school.get("id"):
+        school["id"] = new_id("sch")
+    t = now()
+    with conn() as c:
+        c.execute("INSERT INTO schools(id, workspace, json, created_at, updated_at) VALUES (?,?,?,?,?) "
+                  "ON CONFLICT(id) DO UPDATE SET json=excluded.json, updated_at=excluded.updated_at WHERE schools.workspace=excluded.workspace",
+                  (school["id"], ws, json.dumps(school), t, t))
+    return get_school(ws, school["id"])  # type: ignore[return-value]
+
+
+def get_school(ws: str, sid: str) -> Optional[dict[str, Any]]:
+    with conn() as c:
+        r = c.execute("SELECT json, created_at, updated_at FROM schools WHERE workspace=? AND id=?", (ws, sid)).fetchone()
+    return None if r is None else {**json.loads(r["json"]), "created_at": r["created_at"], "updated_at": r["updated_at"]}
+
+
+def list_schools(ws: str) -> list[dict[str, Any]]:
+    with conn() as c:
+        rows = c.execute("SELECT json, created_at, updated_at FROM schools WHERE workspace=? ORDER BY created_at, id", (ws,)).fetchall()
+    return [{**json.loads(r["json"]), "created_at": r["created_at"], "updated_at": r["updated_at"]} for r in rows]
+
+
+def delete_school(ws: str, sid: str) -> bool:
+    with conn() as c:
+        c.execute("DELETE FROM school_values WHERE workspace=? AND school_id=?", (ws, sid))
+        return c.execute("DELETE FROM schools WHERE id=? AND workspace=?", (sid, ws)).rowcount > 0
+
+
+def set_school_value(ws: str, school_id: str, variable: str, value: dict[str, Any]) -> dict[str, Any]:
+    """One current value per (school, variable); a newer entry replaces the older one."""
+    rec = {**value, "variable": variable, "updated_at": now()}
+    with conn() as c:
+        c.execute("INSERT INTO school_values(id, workspace, school_id, variable, json, created_at) VALUES (?,?,?,?,?,?) "
+                  "ON CONFLICT(id) DO UPDATE SET json=excluded.json, created_at=excluded.created_at WHERE school_values.workspace=excluded.workspace",
+                  (f"{ws}|{school_id}|{variable}", ws, school_id, variable, json.dumps(rec), rec["updated_at"]))
+    return rec
+
+
+def list_school_values(ws: str, school_id: str) -> dict[str, dict[str, Any]]:
+    with conn() as c:
+        rows = c.execute("SELECT variable, json FROM school_values WHERE workspace=? AND school_id=?", (ws, school_id)).fetchall()
+    return {r["variable"]: json.loads(r["json"]) for r in rows}
+
+
+# ----------------------------------------------------------------------------- shared public-list cache
+def cache_get(key: str, max_age_s: float) -> Optional[Any]:
+    with conn() as c:
+        r = c.execute("SELECT json, fetched_at FROM meb_cache WHERE key=?", (key,)).fetchone()
+    if r is None:
+        return None
+    age = (datetime.now(timezone.utc) - datetime.fromisoformat(r["fetched_at"])).total_seconds()
+    return json.loads(r["json"]) if age <= max_age_s else None
+
+
+def cache_put(key: str, payload: Any) -> None:
+    with conn() as c:
+        c.execute("INSERT INTO meb_cache(key, json, fetched_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET json=excluded.json, fetched_at=excluded.fetched_at",
+                  (key, json.dumps(payload), now()))
