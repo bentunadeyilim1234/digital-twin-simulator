@@ -63,8 +63,9 @@ def collect(url: str) -> dict[str, Any]:
     texts, htmls = [], []
     for page in PAGES:
         u = urllib.parse.urljoin(base, page)
-        if not http.robots_allows(u):
-            out["skipped"] = "robots.txt"
+        blocked = http.robots_block(u)
+        if blocked:
+            out["skipped"] = blocked
             continue
         try:
             h = http.fetch(u).decode("utf-8", "replace")

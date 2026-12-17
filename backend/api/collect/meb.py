@@ -1,10 +1,12 @@
 """MEB "Okullar ve Diğer Kurumlar" public list (www.meb.gov.tr/baglantilar/okullar).
 
-The page fills its table from a DataTables-style POST endpoint. Rows carry the school name as
-"İL - İLÇE - Okul Adı", the school site host (``HOST`` → https://HOST.meb.k12.tr/) and an internal
-path ``YOL`` (il/ilçe/kurum code). Results are cached per province for 30 days in ``meb_cache``.
-shortcut: request field names follow public documentation of the page; verify live in the
-network-enabled environment and adjust `_form` if the ministry changes the page.
+The page (index.php?ILKODU=6&ILCEKODU=0) fills table #icerik-listesi through a DataTables
+server-side POST to okullar_ajax.php: the standard DataTables fields (draw, start, length, ...) plus
+``il`` and ``ilce`` taken from the table's data-il / data-ilce attributes. Verified live 2026-12:
+the reply is {"data": [{"OKUL_ADI", "HOST", "YOL"}, ...], "recordsTotal": "1994", "recordsFiltered": ...}
+with the counts as strings and no ``draw`` echo. OKUL_ADI is "İL - İLÇE - Okul Adı", HOST gives
+https://HOST.meb.k12.tr/ and YOL is il/ilçe/kurum code. The list also holds anaokulu, halk eğitimi
+etc.; only ilkokul / ortaokul / lise are kept. Results are cached per province for 30 days.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from . import http
 
 URL = "https://www.meb.gov.tr/baglantilar/okullar/okullar_ajax.php"
 PAGE = 1000
-MAX_PAGES = 20
+MAX_PAGES = 100  # guard only: paging normally stops at recordsTotal
 CACHE_S = 30 * 24 * 3600
 
 KINDS = {"ilkokulu": "ilkokul", "ortaokulu": "ortaokul", "lisesi": "lise"}
@@ -37,7 +39,7 @@ def kind_of(name: str) -> Optional[str]:
 
 
 def _form(il: int, start: int) -> dict[str, str]:
-    return {"draw": "1", "start": str(start), "length": str(PAGE), "ILKODU": str(il), "ILCEKODU": "0", "il": str(il), "ilce": "0"}
+    return {"draw": "1", "start": str(start), "length": str(PAGE), "il": str(il), "ilce": "0"}
 
 
 def parse_rows(payload: Any) -> tuple[list[dict[str, Any]], Optional[int]]:
@@ -59,7 +61,7 @@ def parse_rows(payload: Any) -> tuple[list[dict[str, Any]], Optional[int]]:
             continue  # only ilkokul / ortaokul / lise are offered
         host = str(host).strip().lower()
         out.append({"code": str(path), "name": name, "il": il, "ilce": ilce, "kind": kind,
-                    "website": f"https://{host}.meb.k12.tr/" if host and all(c.isalnum() or c in "-_" for c in host) else None})
+                    "website": f"https://{host}.meb.k12.tr/" if host and host.isascii() and all(c.isalnum() or c in "-_" for c in host) else None})
     return out, int(total) if isinstance(total, (int, str)) and str(total).isdigit() else None
 
 
@@ -71,12 +73,18 @@ def fetch_province(il: int) -> list[dict[str, Any]]:
     if cached is not None:
         return cached
     rows: list[dict[str, Any]] = []
-    for page in range(MAX_PAGES):
-        payload = json.loads(http.fetch(URL, data=_form(il, page * PAGE)).decode("utf-8-sig"))
+    seen = 0  # raw rows received; the next start offset (robust if the server caps `length`)
+    for _ in range(MAX_PAGES):
+        body = http.fetch(URL, data=_form(il, seen)).decode("utf-8-sig").strip()
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            raise http.FetchError("MEB list returned an empty or non-JSON reply (rate limit or page change?)") from None
         got, total = parse_rows(payload)
         rows.extend(got)
-        n_raw = len(payload.get("data", [])) if isinstance(payload, dict) else 0
-        if n_raw < PAGE or (total is not None and (page + 1) * PAGE >= total):
+        n_raw = len(payload.get("data") or []) if isinstance(payload, dict) else len(payload) if isinstance(payload, list) else 0
+        seen += n_raw
+        if n_raw == 0 or (total is not None and seen >= total) or (total is None and n_raw < PAGE):
             break
     db.cache_put(key, rows)
     return rows

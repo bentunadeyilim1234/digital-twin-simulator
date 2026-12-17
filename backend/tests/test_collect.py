@@ -11,7 +11,7 @@ def fx(tmp_db, monkeypatch):
 def test_meb_parse_filters_kinds_and_splits_names(fx):
     from api.collect import meb
     rows = meb.fetch_province(6)
-    assert [r["kind"] for r in rows] == ["ilkokul", "ortaokul", "lise"]  # anaokulu dropped
+    assert [r["kind"] for r in rows] == ["ilkokul", "ortaokul", "lise"]  # anaokulu, halk eğitimi dropped
     r = rows[0]
     assert r == {"code": "06/01/900001", "name": "Örnek Çınar İlkokulu", "il": "ANKARA", "ilce": "ÇANKAYA",
                  "kind": "ilkokul", "website": "https://ornekcinarilkokulu.meb.k12.tr/"}
@@ -25,6 +25,39 @@ def test_meb_array_rows_and_bad_host():
     from api.collect import meb
     rows, total = meb.parse_rows({"recordsTotal": "2", "data": [["İZMİR - KONAK - Deneme Lisesi", "evil.com/x", "35/1/1"], 5]})
     assert total == 2 and rows[0]["website"] is None and rows[0]["ilce"] == "KONAK"
+
+
+def test_meb_form_and_paging(tmp_db, monkeypatch):
+    """Real endpoint: DataTables fields + il/ilce; counts are strings; server may cap `length`."""
+    import json
+    from api.collect import http, meb
+    sent = []
+    names = [f"ANKARA - AKYURT - Deneme {i} Ortaokulu" for i in range(250)]
+
+    def fake(url, data=None, timeout=10):
+        sent.append(data)
+        start = int(data["start"])
+        page = [{"OKUL_ADI": n, "HOST": f"d{i}", "YOL": f"06/26/{i}"} for i, n in enumerate(names)][start:start + 100]
+        return json.dumps({"data": page, "recordsTotal": "250", "recordsFiltered": "250"}).encode()
+    monkeypatch.setattr(http, "fetch", fake)
+    rows = meb.fetch_province(6)
+    assert len(rows) == 250 and [d["start"] for d in sent] == ["0", "100", "200"]
+    assert sent[0]["il"] == "6" and sent[0]["ilce"] == "0" and "ILKODU" not in sent[0]
+
+
+def test_meb_empty_reply_is_fetch_error(tmp_db, monkeypatch):
+    from api import db
+    from api.collect import http, meb
+    monkeypatch.setattr(http, "fetch", lambda *a, **k: b"")
+    with pytest.raises(http.FetchError):
+        meb.fetch_province(6)
+    assert db.cache_get("meb:6", 999) is None  # nothing cached
+
+
+def test_meb_non_ascii_host_rejected():
+    from api.collect import meb
+    rows, _ = meb.parse_rows({"data": [{"OKUL_ADI": "ANKARA - AKYURT - Deneme Lisesi", "HOST": "denemelisesı", "YOL": "1"}]})
+    assert rows[0]["website"] is None
 
 
 def test_meb_uses_cache(fx, monkeypatch):
@@ -91,3 +124,14 @@ def test_robots_status_semantics(monkeypatch):
     assert http.robots_allows("https://a.meb.k12.tr/") is False
     monkeypatch.setattr(http, "fetch", status(None))
     assert http.robots_allows("https://a.meb.k12.tr/") is False
+    assert http.robots_block("https://a.meb.k12.tr/") == "site unreachable"
+
+
+def test_website_unreachable_not_reported_as_robots(monkeypatch):
+    from api.collect import http, website
+
+    def down(url, data=None, timeout=10):
+        raise http.FetchError("URLError", None)
+    monkeypatch.setattr(http, "fetch", down)
+    w = website.collect("https://x.meb.k12.tr/")
+    assert w["pages"] == [] and w["skipped"] == "site unreachable"

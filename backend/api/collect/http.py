@@ -78,16 +78,24 @@ def fetch(url: str, data: Optional[dict[str, str]] = None, timeout: float = TIME
     return out
 
 
-def robots_allows(url: str) -> bool:
-    """robots.txt check with standard semantics: missing file → allowed; 401/403 → nothing allowed."""
+def robots_block(url: str) -> Optional[str]:
+    """Why `url` must not be fetched, or None when allowed.
+
+    Standard semantics: missing robots.txt → allowed; 401/403 or a Disallow rule → "robots.txt";
+    no answer at all (DNS, timeout, refused, 5xx) → "site unreachable" (also not crawled).
+    """
     parts = urllib.parse.urlsplit(url)
     rp = urllib.robotparser.RobotFileParser()
     try:
         rp.parse(fetch(f"{parts.scheme}://{parts.netloc}/robots.txt").decode("utf-8", "replace").splitlines())
     except FetchError as e:
         if e.status in (401, 403):
-            return False
+            return "robots.txt"
         if e.status is not None and 400 <= e.status < 500:
-            return True
-        return False  # unreachable site: do not crawl
-    return rp.can_fetch(UA, url)
+            return None
+        return "site unreachable"
+    return None if rp.can_fetch(UA, url) else "robots.txt"
+
+
+def robots_allows(url: str) -> bool:
+    return robots_block(url) is None
