@@ -12,6 +12,8 @@ dependencies = [
   "pydantic>=2.9,<3",
   "python-multipart>=0.0.12",
   "pg8000>=1.31",
+  "pypdf>=5",
+  "openpyxl>=3.1",
 ]
 
 [tool.uv]

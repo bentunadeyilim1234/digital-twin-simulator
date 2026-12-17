@@ -348,3 +348,8 @@ def cache_put(key: str, payload: Any) -> None:
     with conn() as c:
         c.execute("INSERT INTO meb_cache(key, json, fetched_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET json=excluded.json, fetched_at=excluded.fetched_at",
                   (key, json.dumps(payload), now()))
+
+
+def delete_school_value(ws: str, school_id: str, variable: str) -> None:
+    with conn() as c:
+        c.execute("DELETE FROM school_values WHERE id=? AND workspace=?", (f"{ws}|{school_id}|{variable}", ws))

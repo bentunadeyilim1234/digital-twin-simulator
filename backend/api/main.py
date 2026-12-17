@@ -956,7 +956,8 @@ def export_project(include_datasets: bool = True, ws: str = Depends(workspace)) 
     return {"format": "ssrdt-project", "version": 1, "engine_version": ENGINE_VERSION,
             "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "model": _cfg(ws), "scenarios": db.list_scenarios(ws),
-            "datasets": [db.get_dataset(ws, d["id"]) for d in db.list_datasets(ws)] if include_datasets else []}
+            "datasets": [db.get_dataset(ws, d["id"]) for d in db.list_datasets(ws)] if include_datasets else [],
+            "schools": [{**sc, "values": db.list_school_values(ws, sc["id"])} for sc in db.list_schools(ws)]}
 
 
 @app.post("/api/import/project")
@@ -990,7 +991,16 @@ def import_project(body: dict[str, Any], ws: str = Depends(workspace)) -> dict[s
         if s.get("dataset_id"):
             s["dataset_id"] = id_map.get(s["dataset_id"])
         db.upsert_scenario(ws, s)
-    return {"model_hash": config_hash(cfg), "scenarios": len(scs), "datasets": len(dss)}
+    schools = [x for x in body.get("schools") or [] if isinstance(x, dict) and x.get("name")]
+    for x in db.list_schools(ws):
+        db.delete_school(ws, x["id"])
+    for x in schools:
+        vals = x.get("values") or {}
+        new = db.save_school(ws, {k: v for k, v in x.items() if k not in ("id", "completeness")})
+        for sym, v in vals.items():
+            if sym in ALL_VARS and isinstance(v, dict) and isinstance(v.get("value"), (int, float)) and 0 <= v["value"] <= 1:
+                db.set_school_value(ws, new["id"], sym, v)
+    return {"model_hash": config_hash(cfg), "scenarios": len(scs), "datasets": len(dss), "schools": len(schools)}
 
 
 @app.post("/api/workspace/reset")
@@ -1011,3 +1021,8 @@ def research_metadata(ws: str = Depends(workspace)) -> dict[str, Any]:
             "editable_relationship_kinds": EDITABLE_KINDS,
             "boundaries": ["No individual-level prediction or scoring", "No attack/violence probabilities",
                            "Aggregate, anonymised institutional data only"]}
+
+
+from api.schools import router as _schools_router  # noqa: E402 (needs workspace/_cfg defined above)
+
+app.include_router(_schools_router)
