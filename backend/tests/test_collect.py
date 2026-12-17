@@ -67,6 +67,17 @@ def test_website_respects_robots(monkeypatch):
     assert all(u.endswith("robots.txt") for u in calls)
 
 
+def test_only_public_source_hosts(monkeypatch):
+    from api.collect import http
+    monkeypatch.delenv("TWIN_COLLECT_FIXTURES", raising=False)
+    assert http.host_allowed("https://www.meb.gov.tr/x") and http.host_allowed("https://abc.meb.k12.tr/")
+    assert http.host_allowed("https://api.open-meteo.com/v1/forecast")
+    for bad in ("http://www.meb.gov.tr/", "https://evilmeb.k12.tr/", "https://meb.k12.tr.evil.com/", "https://169.254.169.254/"):
+        assert not http.host_allowed(bad), bad
+        with pytest.raises(http.FetchError):
+            http.fetch(bad)
+
+
 def test_robots_status_semantics(monkeypatch):
     from api.collect import http
 

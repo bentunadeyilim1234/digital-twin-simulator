@@ -133,7 +133,8 @@ def collect(sid: str, ws: str = Depends(workspace)) -> dict[str, Any]:
 
     if not s.get("lat"):
         try:
-            g = weather.geocode(f"{s.get('ilce') or s.get('il')}".title()) if (s.get("ilce") or s.get("il")) else None
+            place = s.get("ilce") or s.get("il")
+            g = weather.geocode(meb.tr_lower(place)) if place else None
             if g:
                 s.update(g, location_source="ilçe merkezi (yaklaşık)")
                 step("location", "ok", "ilçe merkezi kullanıldı (düşük güvenilirlik)")
@@ -213,11 +214,12 @@ def school_scenario(sid: str, ws: str = Depends(workspace)) -> dict[str, Any]:
 
 # ----------------------------------------------------------------------------- documents (in memory only)
 @router.post("/schools/{sid}/documents")
-async def upload_document(sid: str, file: UploadFile = File(...), consent: str = Form(""), ws: str = Depends(workspace)) -> dict[str, Any]:
+def upload_document(sid: str, file: UploadFile = File(...), consent: str = Form(""), ws: str = Depends(workspace)) -> dict[str, Any]:
+    # sync on purpose: parsing and the AI call run in the thread pool instead of blocking the event loop
     _school_or_404(ws, sid)
     if consent != "true":
         raise HTTPException(422, "confirm that the document holds only aggregate data and that you may upload it")
-    content = await file.read(documents.MAX_BYTES + 1)
+    content = file.file.read(documents.MAX_BYTES + 1)
     try:
         doc = documents.read(content, file.filename or "")
         del content

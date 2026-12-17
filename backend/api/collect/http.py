@@ -20,6 +20,26 @@ MAX_BYTES = 3_000_000
 _FIX = Path(__file__).parent / "fixtures"
 
 
+ALLOWED_SUFFIXES = (".meb.gov.tr", ".meb.k12.tr", ".open-meteo.com")
+
+
+def host_allowed(url: str) -> bool:
+    p = urllib.parse.urlsplit(url)
+    return p.scheme == "https" and any(f".{p.hostname or ''}".endswith(s) for s in ALLOWED_SUFFIXES)
+
+
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow redirects only to the public sources the collectors are meant to read."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        if not host_allowed(newurl):
+            raise FetchError(f"redirect to a non-allowed host blocked ({urllib.parse.urlsplit(newurl).hostname})", code)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_SafeRedirect)
+
+
 class FetchError(Exception):
     def __init__(self, msg: str, status: Optional[int] = None):
         super().__init__(msg)
@@ -40,11 +60,15 @@ def fetch(url: str, data: Optional[dict[str, str]] = None, timeout: float = TIME
     """GET (or form POST when `data` is given). Raises FetchError on any failure."""
     if os.environ.get("TWIN_COLLECT_FIXTURES") == "1":
         return _fixture(url)
+    if not host_allowed(url):
+        raise FetchError(f"host not allowed: {url}")
     body = urllib.parse.urlencode(data).encode() if data is not None else None
     req = urllib.request.Request(url, data=body, headers={"User-Agent": UA, "Accept": "*/*", "X-Requested-With": "XMLHttpRequest"} if data else {"User-Agent": UA})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (https URLs built by the collectors)
+        with _OPENER.open(req, timeout=timeout) as r:
             out = r.read(MAX_BYTES + 1)
+    except FetchError:
+        raise
     except urllib.error.HTTPError as e:
         raise FetchError(f"HTTP {e.code} for {url}", e.code) from e
     except Exception as e:  # timeouts, DNS, TLS, connection resets

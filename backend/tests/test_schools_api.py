@@ -44,6 +44,11 @@ def test_failing_source_does_not_stop_others(c, monkeypatch):
     assert r["location_source"].startswith("ilçe")
 
 
+def test_catalog_bad_province_is_422(c):
+    assert c.get("/api/schools/catalog", params={"il": 0}).status_code == 422
+    assert c.get("/api/schools/catalog", params={"il": "x"}).status_code == 422
+
+
 def test_website_must_be_official_school_site(c):
     for bad in ("http://x.meb.k12.tr/", "https://evil.com/", "https://a.meb.k12.tr.evil.com/", "https://127.0.0.1/"):
         assert c.post("/api/schools", json={"name": "X okul", "website": bad}).status_code == 422, bad
