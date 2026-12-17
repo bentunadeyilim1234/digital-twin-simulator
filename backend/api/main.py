@@ -10,6 +10,7 @@ import csv
 import importlib.util
 import io
 import json
+import math
 import os
 import re
 import threading
@@ -18,6 +19,7 @@ from functools import lru_cache
 from typing import Any, Literal, Optional
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
@@ -48,7 +50,23 @@ from . import db
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 WS_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
-app = FastAPI(title="School Safety & Resilience Digital Twin API", version=ENGINE_VERSION,
+def _finite(x: Any) -> Any:
+    """NaN/Infinity are not JSON; an undefined statistic is reported as null."""
+    if isinstance(x, float):
+        return x if math.isfinite(x) else None
+    if isinstance(x, dict):
+        return {k: _finite(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_finite(v) for v in x]
+    return x
+
+
+class FiniteJSONResponse(JSONResponse):
+    def render(self, content: Any) -> bytes:
+        return super().render(_finite(jsonable_encoder(content)))
+
+
+app = FastAPI(default_response_class=FiniteJSONResponse, title="School Safety & Resilience Digital Twin API", version=ENGINE_VERSION,
               description="Deterministic institutional simulation engine. Outputs are readiness and process indicators, "
                           "never probabilities of violence or individual predictions.")
 
@@ -90,11 +108,12 @@ def _seed_unlocked(ws: str) -> None:
     for t in templates():
         sc = instantiate_template(cfg, t["id"])
         sc["labels"] = t["labels"]
-        sc["id"] = f"{t['id'].lower()}_{ws[:8]}_{db.new_id('x')[-6:]}"
-        db.upsert_scenario(ws, sc)
+        sc["id"] = f"{t['id'].lower()}_{ws}"  # deterministic: every hosting instance seeds the same ids
+        db.upsert_scenario(ws, sc, overwrite=False)  # a late parallel seed must not undo user edits
     ds = generate(cfg, months=36, seed=42, name="Synthetic demonstration series (seed 42)")
+    ds["id"] = f"ds_seed_{ws}"
     ds["quality"] = quality_report(ds)
-    db.save_dataset(ws, ds)
+    db.save_dataset(ws, ds, overwrite=False)
     db.mark_seeded(ws)
 
 
@@ -512,6 +531,43 @@ def compare(body: CompareBody, ws: str = Depends(workspace)) -> dict[str, Any]:
     return out
 
 
+class RecBody(BaseModel):
+    scenario: dict[str, Any]
+    intensity: float = Field(default=0.5, ge=0.0, le=1.0)
+
+
+@app.post("/api/recommendations")
+def recommendations(body: RecBody, ws: str = Depends(workspace)) -> dict[str, Any]:
+    """Add each intervention alone at `intensity` (or keep a stronger current one) and rank by score gain per staff-hour."""
+    cfg = _cfg(ws)
+    sc = body.scenario
+    ds = _dataset_or_404(ws, sc.get("dataset_id"))
+    base = simulate(cfg, sc, ds)
+    N = base["horizon"]
+    hours0 = base["resources"]["program_hours_total"]
+    doms = {k: base["indices"][k][N] for k in ("ENV", "SOC", "ORG", "SUP")}
+    items = []
+    for iv in cfg["interventions"]:
+        key = iv["key"]
+        cur = [x for x in sc.get("interventions") or [] if x.get("key") == key]
+        level = max([body.intensity] + [float(x.get("intensity") or 0) for x in cur])
+        if level > body.intensity or any(float(x.get("intensity") or 0) == level for x in cur):
+            r = base  # already at or above the suggested strength: nothing to add
+        else:
+            alt = {**sc, "interventions": [x for x in sc.get("interventions") or [] if x.get("key") != key]
+                   + [{"key": key, "intensity": level, "start_month": 1, "ramp_months": 2, "end_month": None}]}
+            r = simulate(cfg, alt, ds)
+        extra = max(0.0, r["resources"]["program_hours_total"] - hours0)
+        gain = (r["indices"]["TOTAL"][N] or 0.0) - (base["indices"]["TOTAL"][N] or 0.0)
+        items.append({"key": key, "intensity": level, "total_gain": gain,
+                      "domain_gain": {k: (r["indices"][k][N] or 0.0) - (v or 0.0) for k, v in doms.items()},
+                      "hours_per_month": extra / N,
+                      "gain_per_100h": 100 * gain / extra if extra > 1e-9 else 0.0})
+    items.sort(key=lambda i: (i["gain_per_100h"], i["total_gain"]), reverse=True)
+    return {"base_total_end": base["indices"]["TOTAL"][N], "domains_end": doms,
+            "weakest_domain": min(doms, key=lambda k: doms[k] if doms[k] is not None else 1.0), "items": items}
+
+
 @app.get("/api/runs")
 def runs(kind: Optional[str] = None, limit: int = 50, ws: str = Depends(workspace)) -> list[dict[str, Any]]:
     return db.list_runs(ws, kind, min(200, max(1, limit)))
@@ -643,9 +699,9 @@ def cal_lsq(body: CalBody, ws: str = Depends(workspace)) -> dict[str, Any]:
 
 
 class BayesBody(CalBody):
-    n_chains: int = Field(default=3, ge=1, le=6)
-    n_iter: int = Field(default=3000, ge=200, le=20000)
-    burn: int = Field(default=1000, ge=0)
+    n_chains: int = Field(default=4, ge=1, le=6)
+    n_iter: int = Field(default=800, ge=200, le=20000)
+    burn: int = Field(default=200, ge=0)
     seed: int = 11
     backend: Literal["numpy", "pymc"] = "numpy"
     concentration: float = Field(default=6.0, ge=2.5, le=200)
@@ -900,7 +956,8 @@ def export_project(include_datasets: bool = True, ws: str = Depends(workspace)) 
     return {"format": "ssrdt-project", "version": 1, "engine_version": ENGINE_VERSION,
             "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "model": _cfg(ws), "scenarios": db.list_scenarios(ws),
-            "datasets": [db.get_dataset(ws, d["id"]) for d in db.list_datasets(ws)] if include_datasets else []}
+            "datasets": [db.get_dataset(ws, d["id"]) for d in db.list_datasets(ws)] if include_datasets else [],
+            "schools": [{**sc, "values": db.list_school_values(ws, sc["id"])} for sc in db.list_schools(ws)]}
 
 
 @app.post("/api/import/project")
@@ -934,7 +991,16 @@ def import_project(body: dict[str, Any], ws: str = Depends(workspace)) -> dict[s
         if s.get("dataset_id"):
             s["dataset_id"] = id_map.get(s["dataset_id"])
         db.upsert_scenario(ws, s)
-    return {"model_hash": config_hash(cfg), "scenarios": len(scs), "datasets": len(dss)}
+    schools = [x for x in body.get("schools") or [] if isinstance(x, dict) and x.get("name")]
+    for x in db.list_schools(ws):
+        db.delete_school(ws, x["id"])
+    for x in schools:
+        vals = x.get("values") or {}
+        new = db.save_school(ws, {k: v for k, v in x.items() if k not in ("id", "completeness")})
+        for sym, v in vals.items():
+            if sym in ALL_VARS and isinstance(v, dict) and isinstance(v.get("value"), (int, float)) and 0 <= v["value"] <= 1:
+                db.set_school_value(ws, new["id"], sym, v)
+    return {"model_hash": config_hash(cfg), "scenarios": len(scs), "datasets": len(dss), "schools": len(schools)}
 
 
 @app.post("/api/workspace/reset")
@@ -955,3 +1021,8 @@ def research_metadata(ws: str = Depends(workspace)) -> dict[str, Any]:
             "editable_relationship_kinds": EDITABLE_KINDS,
             "boundaries": ["No individual-level prediction or scoring", "No attack/violence probabilities",
                            "Aggregate, anonymised institutional data only"]}
+
+
+from api.schools import router as _schools_router  # noqa: E402 (needs workspace/_cfg defined above)
+
+app.include_router(_schools_router)

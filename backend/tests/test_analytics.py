@@ -238,3 +238,42 @@ def test_ols_hac_matches_statsmodels():
     np.testing.assert_allclose(params, ref.params, atol=1e-12)
     np.testing.assert_allclose(ci, ref.conf_int(), atol=1e-12)
     np.testing.assert_allclose(pvalues, ref.pvalues, atol=1e-12)
+
+
+# --------------------------------------------------------------------------- Bayes defaults (phase 1)
+def test_bayes_default_converges_and_covers_truth():
+    """All default runs converge; nominal 90% intervals cover the generating values at least 80% of the time."""
+    from twin_engine.calibration import calibrate_bayes
+    from twin_engine import default_config
+    cfg = default_config()
+    inside = total = 0
+    for seed in (42, 43, 44, 45, 46):
+        res = calibrate_bayes(cfg, generate(cfg, months=36, seed=seed))
+        bad = [(p["id"], round(p["rhat"], 3)) for p in res["parameters"] if not p["rhat"] <= 1.1]
+        assert res["converged"] and not bad, (seed, bad)
+        for p in res["parameters"]:
+            total += 1
+            inside += p["posterior"]["q05"] <= res["truth"][p["id"]] <= p["posterior"]["q95"]
+    assert inside / total >= 0.8, f"coverage {inside}/{total}"
+
+
+def test_bayes_default_runtime(cfg):
+    import time
+    from twin_engine.calibration import calibrate_bayes
+    from twin_engine.synthetic import generate
+    ds = generate(cfg, months=36, seed=42)
+    t0 = time.perf_counter()
+    calibrate_bayes(cfg, ds)
+    assert time.perf_counter() - t0 < 8.0
+
+
+def test_bayes_short_noisy_dataset_returns_result(cfg):
+    import numpy as np
+    from twin_engine.calibration import calibrate_bayes
+    from twin_engine.synthetic import generate
+    ds = generate(cfg, months=6, seed=7)
+    rng = np.random.default_rng(0)
+    for k, v in ds["variables"].items():
+        ds["variables"][k] = [None if x is None else float(np.clip(x + rng.normal(0, 0.1), 0, 1)) for x in v]
+    res = calibrate_bayes(cfg, ds)
+    assert res["converged"] in (True, False) and res["parameters"]
