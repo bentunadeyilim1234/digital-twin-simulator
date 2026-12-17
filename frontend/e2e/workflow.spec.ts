@@ -14,8 +14,8 @@ async function setNumber(page: Page, label: string, value: string) {
 }
 
 test("complete simulation workflow with persistence", async ({ page }) => {
-  // 1. Open the application
-  await page.goto("/");
+  // 1. Open the application (advanced overview)
+  await page.goto("/overview");
   await expect(page.getByTestId("synthetic-banner")).toContainText("SENTETİK");
   await expect(page.getByTestId("domain-ENV")).toBeVisible();
   await expect(page.getByTestId("domain-TOTAL")).toContainText("0.628");
@@ -119,7 +119,7 @@ test("scenario duplication, rename and deletion", async ({ page }) => {
 });
 
 test("localisation switches between Turkish (default) and English", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/overview");
   await expect(page.getByTestId("nav-lab")).toHaveText("Simülasyon Laboratuvarı");
   await expect(page.locator("html")).toHaveAttribute("lang", "tr");
   await page.getByTestId("lang-en").click();
@@ -133,7 +133,7 @@ test("localisation switches between Turkish (default) and English", async ({ pag
 test("responsive layout at phone and tablet width", async ({ page }) => {
   for (const [w, h] of [[390, 844], [820, 1180]]) {
     await page.setViewportSize({ width: w, height: h });
-    for (const p of ["/", "/lab", "/twin", "/variables"]) {
+    for (const p of ["/", "/overview", "/lab", "/twin", "/variables"]) {
       await page.goto(p);
       await page.waitForLoadState("networkidle");
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -141,7 +141,7 @@ test("responsive layout at phone and tablet width", async ({ page }) => {
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/overview");
   await page.getByRole("button", { name: "Menu" }).click();
   await page.getByTestId("nav-causal").click();
   await expect(page).toHaveURL(/\/causal/);
@@ -158,4 +158,32 @@ test("sensitivity analysis and variables filters", async ({ page }) => {
   await page.goto("/variables");
   await page.getByTestId("filter-domain").selectOption("SUP");
   await expect(page.locator("[data-testid^=var-]").filter({ has: page.locator("input") })).toHaveCount(4);
+});
+
+test("simple mode: actions change the score, playback advances, advanced mode round trip", async ({ page }) => {
+  await page.goto("/");
+  const score = page.getByTestId("simple-score");
+  await expect(score).toHaveText(/^\d+$/);
+  await expect(page.getByTestId("synthetic-banner")).toBeVisible();
+  await expect(page.getByTestId("simple-delta")).toContainText("± 0");
+  await page.getByTestId("action-U_coordination-3").click();
+  await page.getByTestId("action-U_capacity-3").click();
+  await page.locator('input[type=range]').fill("12");
+  await expect(page.getByTestId("simple-delta")).toContainText("▲");
+  await expect(page.getByTestId("simple-recs").locator("li")).toHaveCount(3);
+  await page.getByTestId("horizon-6").click();
+  await expect(page.getByTestId("simple-month")).toContainText("/ 6");
+  await page.getByTestId("simple-play").click();
+  await expect(page.getByTestId("simple-month")).toContainText(/Ay [1-6] \/ 6/);
+  const presets = await page.locator("[data-testid^=preset-]").count();
+  await page.getByTestId("simple-save").click();
+  await expect(page.getByRole("status")).toContainText(/kaydedildi|Saved/);
+  await expect(page.locator("[data-testid^=preset-]")).toHaveCount(presets);
+  await expect(page.getByTestId("horizon-6")).toHaveAttribute("aria-checked", "true"); // controls survive the list refresh
+  await page.getByTestId("to-advanced").click();
+  await expect(page).toHaveURL(/\/overview/);
+  await expect(page.getByTestId("domain-TOTAL")).toBeVisible();
+  await page.getByTestId("to-simple").click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(score).toHaveText(/^\d+$/);
 });

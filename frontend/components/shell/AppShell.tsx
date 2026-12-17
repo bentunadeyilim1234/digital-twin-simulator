@@ -4,14 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  BookOpen, Box, ChartLine, Database, FlaskConical, LayoutDashboard, Library, Network, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, TriangleAlert,
+  BookOpen, Box, Sparkles, ChartLine, Database, FlaskConical, LayoutDashboard, Library, Network, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, TriangleAlert,
 } from "lucide-react";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import { Button, cn, ErrorBox, Spinner } from "@/components/ui";
 
 const NAV = [
-  { href: "/", key: "overview", icon: LayoutDashboard },
+  { href: "/overview", key: "overview", icon: LayoutDashboard },
   { href: "/twin", key: "twin", icon: Box },
   { href: "/variables", key: "variables", icon: SlidersHorizontal },
   { href: "/causal", key: "causal", icon: Network },
@@ -43,7 +43,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onNavigate }: { collapsed: b
       </div>
       <ul className="flex-1 space-y-0.5 overflow-y-auto p-2">
         {NAV.map(({ href, key, icon: Icon }) => {
-          const active = href === "/" ? path === "/" : path.startsWith(href);
+          const active = path.startsWith(href);
           return (
             <li key={href}>
               <Link
@@ -75,7 +75,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onNavigate }: { collapsed: b
 }
 
 function TopBar({ onMenu }: { onMenu: () => void }) {
-  const { t, lang, setLang } = useI18n();
+  const { t, lang } = useI18n();
   const config = useApp((s) => s.config);
   return (
     <div className="sticky top-0 z-20 border-b border-line bg-plane/95 backdrop-blur">
@@ -87,7 +87,24 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
             {t("app.illustrative")}
           </span>
         )}
-        <div className="flex items-center gap-0.5 rounded-md border border-line p-0.5" role="group" aria-label={t("app.language")}>
+        <Link href="/" data-testid="to-simple" className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-ink-2 hover:text-ink">
+          <Sparkles size={13} /> {t("simple.toSimple")}
+        </Link>
+        <LangSwitch />
+      </div>
+      <div className="flex items-center gap-2 border-t border-[#3a2f17] bg-[#1a160d] px-4 py-1 text-[11px] text-[#e7c27a]" data-testid="synthetic-banner">
+        <TriangleAlert size={13} className="shrink-0" />
+        <span className="truncate font-semibold">{t("app.synthetic")}</span>
+        <span className="hidden truncate text-[#b99b5e] lg:inline">· {t("app.boundary")}</span>
+      </div>
+    </div>
+  );
+}
+
+export function LangSwitch() {
+  const { t, lang, setLang } = useI18n();
+  return (
+    <div className="flex items-center gap-0.5 rounded-md border border-line p-0.5" role="group" aria-label={t("app.language")}>
           {(["tr", "en"] as const).map((l) => (
             <button
               key={l}
@@ -100,13 +117,6 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
             </button>
           ))}
         </div>
-      </div>
-      <div className="flex items-center gap-2 border-t border-[#3a2f17] bg-[#1a160d] px-4 py-1 text-[11px] text-[#e7c27a]" data-testid="synthetic-banner">
-        <TriangleAlert size={13} className="shrink-0" />
-        <span className="truncate font-semibold">{t("app.synthetic")}</span>
-        <span className="hidden truncate text-[#b99b5e] lg:inline">· {t("app.boundary")}</span>
-      </div>
-    </div>
   );
 }
 
@@ -130,6 +140,13 @@ function Boot({ children }: { children: ReactNode }) {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const path = usePathname();
+  // The simple screen at "/" has its own top bar and no sidebar.
+  if (path === "/") return <I18nProvider><Boot>{children}</Boot></I18nProvider>;
+  return <AdvancedShell>{children}</AdvancedShell>;
+}
+
+function AdvancedShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   useEffect(() => {
