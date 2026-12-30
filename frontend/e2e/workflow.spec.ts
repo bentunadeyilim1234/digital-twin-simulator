@@ -170,7 +170,20 @@ test("simple mode: actions change the score, playback advances, advanced mode ro
   await page.getByTestId("action-U_capacity-3").click();
   await page.locator('input[type=range]').fill("12");
   await expect(page.getByTestId("simple-delta")).toContainText("▲");
-  await expect(page.getByTestId("simple-recs").locator("li")).toHaveCount(3);
+  await expect(page.getByTestId("simple-recs").locator("ol > li")).toHaveCount(3);
+
+  // the score opens up: area → indicator → cause, the reasons for a change, and the worked calculation
+  await page.getByTestId("simple-domain-ORG").getByRole("button").first().click();
+  await page.getByTestId("indicator-K").click();
+  await expect(page.getByTestId("simple-domain-ORG")).toContainText("Personel eğitimi"); // a cause of teamwork
+  await page.getByTestId("why-none").click();
+  await expect(page.getByTestId("score-changes")).toContainText("Toplam");
+  await page.getByTestId("how-open").click();
+  const total = Number((await page.getByTestId("how-total").innerText()).replace(",", "."));
+  expect(Math.abs(total - Number(await score.innerText()))).toBeLessThanOrEqual(0.5);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("pin-gym").click();
+  await expect(page.getByTestId("zone-card")).toContainText("Spor salonu");
   await page.getByTestId("horizon-6").click();
   await expect(page.getByTestId("simple-month")).toContainText("/ 6");
   await page.getByTestId("simple-play").click();

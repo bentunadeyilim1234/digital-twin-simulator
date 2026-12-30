@@ -85,6 +85,7 @@ export interface ModelConfig {
   edges: Edge[];
   loops: { id: string; polarity: string; edges: string[]; labels: LangText; description: LangText }[];
   parameters: Parameter[];
+  variable_weights: Record<string, number>;
   initial_stock: { Q: number; flex: string | number };
   validation_envelope: Record<string, unknown>;
 }

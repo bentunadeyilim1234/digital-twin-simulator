@@ -36,7 +36,7 @@ function Editor({ school, sym, onDone }: { school: School; sym: string; onDone: 
   };
   return (
     <div className="mt-2 space-y-2 rounded-md border border-line bg-panel-2 p-2">
-      <p className="text-[11px] text-muted">{t("school.rawHint", { unit: v.measurement.unit, lo: v.measurement.lower, hi: v.measurement.upper })}</p>
+      <p className="text-xs text-muted">{t("school.rawHint", { unit: v.measurement.unit, lo: v.measurement.lower, hi: v.measurement.upper })}</p>
       <div className="flex items-center gap-2">
         <Input className="w-24" value={raw} onChange={(e) => setRaw(e.target.value)} inputMode="decimal" aria-label={`${sym} raw`} data-testid={`raw-${sym}`} />
         <Slider value={val} onChange={setVal} disabled={!!raw.trim()} label={sym} />
@@ -149,13 +149,13 @@ export function DataPanel({ school, sources, onChange }: { school: School | null
               return (
                 <li key={v.symbol} className="px-3 py-2" data-testid={`row-${v.symbol}`}>
                   <div className="flex items-center gap-2 text-xs">
-                    <span className="min-w-0 flex-1 text-ink-2" title={t(`simple.vars.${v.symbol}`)}>{pick(v.labels, v.symbol)}</span>
+                    <span className="min-w-0 flex-1 text-ink-2" title={t(`simple.vars.${v.symbol}`)}>{t(`simple.names.${v.symbol}`)}</span>
                     <span className="w-8 text-right tabular-nums text-ink">{score(val?.value ?? v.initial)}</span>
                     <Badge tone={isRealSource(val?.source) ? "good" : src === "tahmini" ? "warm" : "neutral"} className="w-20 justify-center">{t(`school.source.${src}`)}</Badge>
                     <button className="text-accent hover:underline" onClick={() => setEdit(edit === v.symbol ? null : v.symbol)} data-testid={`edit-${v.symbol}`}>{t("school.edit")}</button>
                     {val && <button className="text-muted hover:text-ink" onClick={() => void api.del<School>(`/schools/${s.id}/values/${v.symbol}`).then(done)}>{t("school.clear")}</button>}
                   </div>
-                  {val?.note && <div className={cn("mt-0.5 text-[11px] text-muted")}>{val.note}</div>}
+                  {val?.note && <div className={cn("mt-0.5 text-xs text-muted")}>{val.note}</div>}
                   {edit === v.symbol && <Editor school={s} sym={v.symbol} onDone={done} />}
                 </li>
               );

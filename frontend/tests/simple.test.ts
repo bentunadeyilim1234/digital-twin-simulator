@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { calendarMonth, levelColor, controlsFromScenario, dots, monthToSeason, nearestLevel, scenarioFromControls, score, status } from "@/lib/simple";
+import type { ModelConfig, SimResult } from "@/lib/types";
+import { calendarMonth, levelColor, controlsFromScenario, monthToSeason, nearestLevel, scenarioFromControls, score, scoreChanges, scoreWeights, status } from "@/lib/simple";
 import type { Scenario } from "@/lib/types";
 
 const base: Scenario = {
@@ -58,10 +59,7 @@ describe("display helpers", () => {
     expect(score(Number.NaN)).toBeNull();
   });
 
-  it("dots and status follow the value", () => {
-    expect(dots(0.4)).toBe(0);
-    expect(dots(0.9)).toBe(4);
-    expect(dots(null)).toBe(0);
+  it("status follows the value", () => {
     expect(status(0.75)).toBe("good");
     expect(status(0.6)).toBe("fair");
     expect(status(0.5)).toBe("weak");
@@ -78,10 +76,36 @@ describe("display helpers", () => {
     expect(monthToSeason(9, 24)).toBe("autumn");
   });
 
-  it("zone colour runs red → amber → green and grey when missing", () => {
-    expect(levelColor(0.4)).toBe("#d65048");
-    expect(levelColor(0.65)).toBe("#e8a840");
-    expect(levelColor(0.9)).toBe("#60b25c");
+  it("colour matches the weak / fair / good band and is grey when missing", () => {
+    expect(levelColor(0.54)).toBe("#d65048");
+    expect(levelColor(0.55)).toBe("#e8a840");
+    expect(levelColor(0.7)).toBe("#60b25c");
     expect(levelColor(null)).toBe("#9aa3ad");
+  });
+});
+
+describe("score breakdown", () => {
+  const config = {
+    domains: [{ id: "ENV", variables: ["E", "F"] }, { id: "SOC", variables: ["C"] }, { id: "ORG", variables: ["A"] }, { id: "SUP", variables: ["S"] }],
+    variable_weights: { E: 3, F: 1, C: 1, A: 1, S: 1 },
+    parameters: [["ENV", 0.4], ["SOC", 0.2], ["ORG", 0.2], ["SUP", 0.2]].map(([d, value]) => ({ id: `weights.domain.${d}`, value })),
+  } as unknown as ModelConfig;
+  const run = { variables: { E: [0.4, 0.8], F: [0.5, 0.3], C: [0.6, 0.6], A: [0.2, 0.7], S: [0.9, 0.8] } } as unknown as SimResult;
+  const total = (m: number) => {
+    const v = run.variables as Record<string, number[]>;
+    return 0.4 * (0.75 * v.E[m] + 0.25 * v.F[m]) + 0.2 * (v.C[m] + v.A[m] + v.S[m]);
+  };
+
+  it("indicator changes add up exactly to the change of the total", () => {
+    const ch = scoreChanges(config, scoreWeights(config), run, 1, run, 0);
+    expect(ch.reduce((a, c) => a + c.points, 0)).toBeCloseTo((total(1) - total(0)) * 100, 9);
+    expect(ch[0].key).toBe("E");
+  });
+
+  it("weights are normalised and follow scenario overrides", () => {
+    const w = scoreWeights(config, { "weights.domain.ENV": 0 });
+    expect(w.domain.ENV).toBe(0);
+    expect(w.domain.SOC).toBeCloseTo(1 / 3);
+    expect(w.within.E).toBe(0.75);
   });
 });

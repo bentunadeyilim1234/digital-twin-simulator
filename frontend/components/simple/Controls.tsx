@@ -22,7 +22,7 @@ function Row({ label, help, value, onChange, testid }: { label: string; help?: s
 }
 
 export function ActionCards({ controls, onChange }: { controls: Controls; onChange: (c: Controls) => void }) {
-  const { t, tl, pick } = useI18n();
+  const { t, tl } = useI18n();
   const config = useApp((s) => s.config)!;
   const levels = tl("simple.levels");
   const cost = (p: string) => config.parameters.find((x) => x.id === p)?.value ?? 0;
@@ -35,12 +35,12 @@ export function ActionCards({ controls, onChange }: { controls: Controls; onChan
           <div key={iv.key} className="rounded-md border border-line bg-panel-2 p-2.5" data-testid={`action-${iv.key}`}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[13px] font-medium text-ink">{pick(iv.labels, iv.key)}</div>
+                <div className="text-sm font-medium text-ink">{t(`simple.actionNames.${iv.key}`)}</div>
                 <div className="text-xs text-muted">{t(`simple.actionHelp.${iv.key}`)}</div>
               </div>
-              <span className="shrink-0 text-[11px] tabular-nums text-muted">{t("simple.hoursPerMonth", { h: Math.round(cost(iv.cost_param) * v) })}</span>
+              <span className="shrink-0 text-xs tabular-nums text-muted">{t("simple.hoursPerMonth", { h: Math.round(cost(iv.cost_param) * v) })}</span>
             </div>
-            <div className="mt-2 grid grid-cols-4 gap-1" role="radiogroup" aria-label={pick(iv.labels, iv.key)}>
+            <div className="mt-2 grid grid-cols-4 gap-1" role="radiogroup" aria-label={t(`simple.actionNames.${iv.key}`)}>
               {ACTION_LEVELS.map((lv, i) => (
                 <button
                   key={lv}
@@ -118,7 +118,7 @@ export function GodHand({ controls, onChange }: { controls: Controls; onChange: 
             <Row
               key={v.symbol}
               testid={`init-${v.symbol}`}
-              label={pick(v.labels, v.symbol)}
+              label={t(`simple.names.${v.symbol}`)}
               help={`${t(`simple.vars.${v.symbol}`)} (${v.symbol})`}
               value={controls.initial[v.symbol] ?? v.initial}
               onChange={(x) => onChange({ ...controls, initial: { ...controls.initial, [v.symbol]: x } })}
