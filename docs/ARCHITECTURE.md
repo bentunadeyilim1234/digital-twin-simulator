@@ -79,6 +79,10 @@ atomically with S0–S4 and a synthetic dataset; seeded ids are deterministic (`
   `lib/school.ts` (active school per browser in localStorage).
 - Charts: Recharts (single y-axis, crosshair tooltips, P5–P95 range bands, table view toggle);
   validated dark categorical palette; scenario colours follow the entity, not rank.
+- Score breakdown (`components/simple/Score.tsx`): `scoreWeights` reads the engine's weights and `scoreChanges` splits a score
+  difference by indicator exactly (the score is a weighted mean). Level bands (`BANDS`: fair 55, good 70) also set the 3D colours.
+- 3D model (`components/world/*`), shared by simple mode and the 3D twin page: procedural geometry and textures, no downloaded
+  assets; instanced drawing; ambient occlusion is added when the view rests ("high quality", off by default on phones and software rendering).
 - 3D: React Three Fiber + drei, `frameloop="demand"` (renders only on change), lazy-loaded via
   `next/dynamic`; 2D SVG fallback when WebGL is unavailable.
 

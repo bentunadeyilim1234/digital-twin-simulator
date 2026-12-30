@@ -1,5 +1,6 @@
+import { hipRoof, layout } from "@/components/world/geometry";
 import { describe, expect, it } from "vitest";
-import { LEVEL_RANGE, ZONES, levelToRamp, visibleOnFloor, zoneById, zoneIndicators, zoneLevel, zoneTint } from "@/lib/zones";
+import { LEVEL_RANGE, ZONES, levelToRamp, zoneById, zoneIndicators, zoneLevel, zoneTint } from "@/lib/zones";
 import type { CompareResult, SimResult } from "@/lib/types";
 
 function fakeResult(id: string, scale: number): SimResult {
@@ -55,19 +56,26 @@ describe("zones", () => {
     expect(zoneLevel(r, z, 0)).toBeCloseTo(((r.variables.F[0] as number) + (r.variables.O[0] as number)) / 2);
   });
 
-  it("floor visibility isolates floors", () => {
-    const classrooms = zoneById("classrooms");
-    const f2 = classrooms.blocks.find((b) => b.floor === 2)!;
-    const f0 = classrooms.blocks.find((b) => b.floor === 0)!;
-    expect(visibleOnFloor(f2, 1)).toBe("hidden");
-    expect(visibleOnFloor(f0, 1)).toBe("dim");
-    expect(visibleOnFloor(f2, "all")).toBe("full");
-  });
-
   it("level ramp is clamped to the labelled display range", () => {
     expect(levelToRamp(LEVEL_RANGE[0])).toBe(0);
     expect(levelToRamp(LEVEL_RANGE[1])).toBe(1);
     expect(levelToRamp(0.05)).toBe(0);
     expect(levelToRamp(null)).toBeNull();
+  });
+});
+
+describe("3D school layout", () => {
+  it.each([[2, 6], [3, 8], [3, 9], [4, 10]])("%i floors, %i bays: every indoor zone has clickable rooms and finite positions", (f, n) => {
+    const L = layout(f, n);
+    expect(new Set(L.segs.map((s) => s.zone))).toEqual(new Set(["admin", "commons", "support", "library", "cafeteria", "classrooms"]));
+    expect([...L.segs, ...L.bays, ...L.walls, ...L.desks].flatMap((i) => i.p).every(Number.isFinite)).toBe(true);
+    expect(Math.max(...L.bays.map((b) => b.f))).toBe(L.F - 1);
+    // no two wall bays on the same spot (they would flicker)
+    expect(new Set(L.bays.map((b) => [...b.p, b.r].map((x) => (x ?? 0).toFixed(3)).join())).size).toBe(L.bays.length);
+  });
+
+  it("roof faces point up", () => {
+    const nrm = hipRoof(0, 6, 0, 2).attributes.normal;
+    for (let i = 0; i < nrm.count; i++) expect(nrm.getY(i)).toBeGreaterThan(0.5);
   });
 });

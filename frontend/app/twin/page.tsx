@@ -11,6 +11,7 @@ import type { CompareResult } from "@/lib/types";
 import { LEVEL_RANGE, ZONES, levelToRamp, zoneById, zoneIndicators, zoneTint, type FloorId, type TintMode, type ZoneId } from "@/lib/zones";
 import { Badge, Button, ErrorBox, Field, PageHeader, Panel, Select, Slider, Spinner, Table, cn } from "@/components/ui";
 import { SchoolPlan2D } from "@/components/twin/SchoolPlan2D";
+import { useWorldQuality } from "@/components/world/quality";
 import type { SceneHandle } from "@/components/twin/SchoolScene";
 
 // Lazy-loaded: three.js is only downloaded when this page is opened.
@@ -18,15 +19,6 @@ const SchoolScene = dynamic(() => import("@/components/twin/SchoolScene"), {
   ssr: false,
   loading: () => <div className="flex h-full items-center justify-center text-sm text-muted"><Spinner className="mr-2" />3D…</div>,
 });
-
-function hasWebGL(): boolean {
-  try {
-    const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
 
 export default function TwinPage() {
   const { t, lang } = useI18n();
@@ -40,14 +32,10 @@ export default function TwinPage() {
   const [floor, setFloor] = useState<FloorId | "all">("all");
   const [selected, setSelected] = useState<ZoneId | null>("support");
   const [view, setView] = useState<"3d" | "2d">("3d");
-  const [webgl, setWebgl] = useState(true);
+  const { webgl, hd, setHd } = useWorldQuality();
   const sceneRef = useRef<SceneHandle>(null);
 
-  useEffect(() => {
-    const ok = hasWebGL();
-    setWebgl(ok);
-    if (!ok) setView("2d");
-  }, []);
+  useEffect(() => { if (!webgl) setView("2d"); }, [webgl]);
 
   useEffect(() => {
     if (!sid || !baseline) return;
@@ -135,7 +123,7 @@ export default function TwinPage() {
         <div className="min-w-0">
           <div className="relative h-[460px] overflow-hidden rounded-lg border border-line bg-[#0e1217] md:h-[600px]" data-testid="twin-viewport" data-selected-zone={selected ?? ""} data-view={view}>
             {view === "3d" && webgl
-              ? <SchoolScene ref={sceneRef} tints={tints} selected={selected} onSelect={setSelected} floor={floor} labels={labels} />
+              ? <SchoolScene ref={sceneRef} tints={tints} selected={selected} onSelect={setSelected} floor={floor} hd={hd} />
               : <SchoolPlan2D tints={tints} selected={selected} onSelect={setSelected} floor={floor} labels={labels} />}
             {selected && (
               <div className="pointer-events-none absolute left-2 top-2 rounded border border-[#7a5a1e] bg-[#12161c]/95 px-2 py-1 text-xs text-[#f0c070]" data-testid="twin-label">
@@ -148,6 +136,7 @@ export default function TwinPage() {
                   {view === "3d" ? <><Map size={13} />{t("twin.view2d")}</> : <><Box size={13} />{t("twin.view3d")}</>}
                 </Button>
               )}
+              {view === "3d" && webgl && <Button size="sm" variant={hd ? "primary" : "secondary"} aria-pressed={hd} onClick={() => setHd(!hd)}>{t("simple.hd")}</Button>}
               {view === "3d" && webgl && <Button size="sm" variant="secondary" onClick={() => sceneRef.current?.resetView()} data-testid="reset-view"><LocateFixed size={13} />{t("twin.resetView")}</Button>}
             </div>
             {!cmp && <div className="absolute inset-0 grid place-items-center"><Spinner /></div>}
