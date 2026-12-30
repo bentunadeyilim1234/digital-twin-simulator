@@ -133,7 +133,7 @@ test("localisation switches between Turkish (default) and English", async ({ pag
 test("responsive layout at phone and tablet width", async ({ page }) => {
   for (const [w, h] of [[390, 844], [820, 1180]]) {
     await page.setViewportSize({ width: w, height: h });
-    for (const p of ["/", "/overview", "/lab", "/twin", "/variables"]) {
+    for (const p of ["/", "/kilavuz", "/overview", "/lab", "/twin", "/variables"]) {
       await page.goto(p);
       await page.waitForLoadState("networkidle");
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -234,4 +234,61 @@ test("school data: pick a school, collect public data, enter values, read a docu
 
   await page.getByTestId("kvkk-link").click();
   await expect(page.getByTestId("kvkk")).toContainText("bellekte");
+});
+
+test("adverse conditions: stacking, impact map, interaction and saving", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("simple-score")).toHaveText(/^\d+$/);
+  await page.getByTestId("preset-S3").click();
+  await page.getByTestId("adverse-turnover").click();
+  await page.locator("input[type=range]").first().fill("12");
+  await expect(page.getByTestId("effect-turnover")).toHaveText("0,8");
+  await expect(page.getByTestId("simple-calm")).toContainText("▼");
+
+  // the map switches events too, and the second load turns two small losses into a large one
+  await page.getByTestId("view-map").click();
+  await page.getByTestId("map-event-exam_load").click();
+  await expect(page.getByTestId("adverse-exam_load")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("effect-both")).toHaveText("5,5");
+  await expect(page.getByTestId("adverse-verdict")).toHaveAttribute("data-verdict", "worse");
+  await expect(page.getByTestId("map-node-Q")).toHaveAttribute("data-hit", "true");
+  await expect(page.getByTestId("map-node-F")).toHaveAttribute("data-hit", "false");
+  await expect(page.getByTestId("link-Q-T")).toHaveAttribute("data-on", "true");
+  await expect(page.getByTestId("map-summary")).toContainText("Bekleyen işler");
+
+  // events stay on for another scenario, are saved with it, and reset clears them
+  await page.getByTestId("preset-S0").click();
+  await expect(page.getByTestId("effect-both")).toHaveText("4,6");
+  await expect(page.getByTestId("adverse-verdict")).toHaveAttribute("data-verdict", "milder");
+  await page.getByTestId("simple-save").click();
+  await expect(page.getByRole("status")).toContainText(/kaydedildi/);
+  const saved = await page.evaluate(async () => {
+    const r = await fetch("/api/scenarios", { headers: { "X-Workspace-Id": localStorage.getItem("ssrdt-workspace") || "default" } });
+    return ((await r.json()) as { adverse_events: string[] }[]).filter((s) => s.adverse_events.length).map((s) => s.adverse_events);
+  });
+  expect(saved).toEqual([["turnover", "exam_load"]]);
+  await page.getByTestId("simple-reset").click();
+  await expect(page.getByTestId("adverse-effects")).toHaveCount(0);
+});
+
+test("guided tour, guide page and PDF", async ({ page, request }) => {
+  await page.goto("/");
+  await page.getByTestId("tour-invite").getByRole("button", { name: "Turu başlat" }).click();
+  for (let i = 0; i < 9; i++) await page.getByTestId("tour-next").click();
+  await expect(page.getByTestId("tour")).toContainText("10 / 10");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("tour")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("simple-score")).toHaveText(/^\d+$/);
+  await expect(page.getByTestId("tour-invite")).toHaveCount(0); // asked once
+  await page.getByTestId("guide-link").click();
+  await expect(page.getByTestId("guide")).toContainText("Olumsuz durumlar");
+  for (const img of await page.getByTestId("guide").locator("img").all()) {
+    expect(await img.evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth))).toBeGreaterThan(0);
+  }
+  for (const lang of ["tr", "en"]) {
+    await page.getByTestId(`lang-${lang}`).click();
+    const pdf = await request.get((await page.getByTestId("guide-pdf").getAttribute("href"))!);
+    expect((await pdf.body()).subarray(0, 4).toString()).toBe("%PDF");
+  }
 });

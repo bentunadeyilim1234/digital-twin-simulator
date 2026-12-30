@@ -6,6 +6,8 @@ export interface Controls {
   actions: Record<string, number>;
   initial: Record<string, number>;
   external: Record<string, number>;
+  /** Ids of the adverse events that are switched on. */
+  adverse: string[];
 }
 
 /** Off / Light / Medium / Strong. */
@@ -25,7 +27,7 @@ export function controlsFromScenario(sc: Scenario): Controls {
     const v = spec.value ?? spec.values?.find((x) => x !== null) ?? null;
     if (v !== null && v !== undefined) external[k] = v;
   }
-  return { horizon: sc.horizon_months, actions, initial: { ...sc.initial_state }, external };
+  return { horizon: sc.horizon_months, actions, initial: { ...sc.initial_state }, external, adverse: [...(sc.adverse_events ?? [])] };
 }
 
 /**
@@ -49,6 +51,7 @@ export function scenarioFromControls(base: Scenario, c: Controls, withActions = 
     initial_state: { ...c.initial },
     external: Object.fromEntries(Object.entries(c.external).map(([k, v]) => [k, { value: v }])),
     interventions,
+    adverse_events: c.adverse,
   };
 }
 

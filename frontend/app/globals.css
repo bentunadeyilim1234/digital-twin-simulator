@@ -82,3 +82,18 @@ body {
 .recharts-cartesian-axis-tick-value {
   font-variant-numeric: tabular-nums;
 }
+
+/* The guide is printed to PDF on white paper. */
+@media print {
+  :root {
+    color-scheme: light;
+    --color-plane: #ffffff;
+    --color-panel: #f5f7fa;
+    --color-line: #d3d9e1;
+    --color-ink: #12161c;
+    --color-ink-2: #2b333d;
+    --color-muted: #5c6672;
+    --color-accent-strong: #1f62b5;
+    --color-warm: #a86a10;
+  }
+}

@@ -119,6 +119,7 @@ export interface Scenario {
   context_schedule: Record<string, SeriesSpec>;
   interventions: InterventionSchedule[];
   external: Record<string, SeriesSpec>;
+  adverse_events?: string[];
   parameter_overrides: Record<string, number>;
   dataset_id: string | null;
   dataset_anchor: "latest" | "replay";
@@ -206,10 +207,30 @@ export interface RunSummary {
   created_at: string;
 }
 
+export interface AdverseSpec {
+  ramp_months: number;
+  events: { id: string; external: Record<string, number>; context: Record<string, number>; labels: LangText; description: LangText }[];
+  sets: { id: string; events: string[]; labels: LangText }[];
+}
+
+/** Effect of the active adverse events against the same school without them; pairs hold joint minus separate effects. */
+export interface AdverseResult {
+  horizon: number;
+  active: string[];
+  calm: { TOTAL: Series; flows: Record<string, Series> };
+  variables: Record<string, Series>;
+  flows: Record<string, Series>;
+  together: { score: number; backlog: number };
+  sum_single: { score: number; backlog: number };
+  single: Record<string, { score: number; backlog: number }>;
+  pairs: { a: string; b: string; score: number; backlog: number }[];
+}
+
 export interface Meta {
   engine_version: string;
   references: { id: string; type: string; citation: string; doi?: string; url?: string; verification: string }[];
   templates: { id: string; is_baseline: boolean; name: string; labels: LangText; description: LangText; interventions: InterventionSchedule[] }[];
+  adverse: AdverseSpec;
   data_classes: string[];
   outputs: string[];
   variables: string[];

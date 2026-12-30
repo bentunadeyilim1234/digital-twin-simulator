@@ -77,7 +77,8 @@ function Fold({ title, children, defaultOpen = false }: { title: string; childre
   );
 }
 
-export function GodHand({ controls, onChange }: { controls: Controls; onChange: (c: Controls) => void }) {
+/** Free editing ("sandbox"): duration, outside conditions and the starting state. */
+export function Sandbox({ controls, onChange }: { controls: Controls; onChange: (c: Controls) => void }) {
   const { t, pick } = useI18n();
   const config = useApp((s) => s.config)!;
   const vars = config.variables.filter((v) => v.role === "state" || v.role === "context");

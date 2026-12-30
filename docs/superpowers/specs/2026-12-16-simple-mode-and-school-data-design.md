@@ -9,7 +9,7 @@ Bayes kalibrasyonu. İlk bakışta kimse ne olduğunu anlamıyor. Ayrıca Vercel
 çıkıyor. İstenen:
 
 - **Varsayılan olarak sade bir ekran.** Herkesin anlayacağı dille konuşur. Ortasında güzel ve detaylı
-  bir 3B okul durur. Kullanıcı "tanrı eli" gibi (WorldBox benzeri) değerlerle oynar, hazır senaryoları
+  bir 3B okul durur. Kullanıcı kum havuzunda gibi değerlerle serbestçe oynar, hazır senaryoları
   seçer ve sonucu okulun üzerinde canlı izler. Okulun bugünkü durumunu görür ve öneri alır.
 - **Gerçek bir okul seçebilmek.** Listeden bir okul seçilince yasal açık kaynaklardan toplanabilen her
   veri çekilir. Eksikler elle ya da yöneticinin yüklediği belgelerle tamamlanır. Hangi verinin nereden
@@ -118,7 +118,7 @@ varsayılanları bu sınırın rahatça altında kalacak şekilde ayarlanır.
 │                                              ├──────────────────────────────────────────────┤
 │                                              │  Hazır senaryolar: [Bugünkü gidiş] [Erişim]… │
 │  ◀◀  ▶  ▮▮   Ay 4 / 12  ━━━━●━━━━   hız 1x 2x 4x │  Eylemler (kaydırıcılar)                     │
-├──────────────────────────────────────────────┤  Tanrı eli: başlangıç durumu & dış koşullar │
+├──────────────────────────────────────────────┤  Kum havuzu: başlangıç durumu & dış koşullar │
 │  Öneriler: 1) Personel eğitimi … +6 puan /    │                                              │
 │  24 saat/ay   2) …              [Açıkla (AI)] │                                              │
 └──────────────────────────────────────────────┴──────────────────────────────────────────────┘
@@ -132,7 +132,7 @@ Mobilde paneller 3B'nin altına iner.
 - Müdahaleler "eylem kartları" olarak görünür: ad, ne işe yaradığı, aylık personel saati, şiddet
   kaydırıcısı (Kapalı / Az / Orta / Güçlü veya %).
 
-**Kontroller ("tanrı eli")**
+**Kontroller (serbest düzenleme / kum havuzu)**
 - Eylemler: altı müdahalenin şiddeti (`interventions`).
 - Başlangıç durumu: 16 göstergenin başlangıç değeri, dört grup altında katlanır (`initial_state`).
   Seçili okulun değerleri burada önceden doludur ve kaynak etiketleri görünür.

@@ -87,6 +87,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
             {t("app.illustrative")}
           </span>
         )}
+        <Link href="/kilavuz" className="hidden text-xs text-ink-2 underline hover:text-ink sm:block">{t("guide.link")}</Link>
         <Link href="/" data-testid="to-simple" className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-ink-2 hover:text-ink">
           <Sparkles size={13} /> {t("simple.toSimple")}
         </Link>
@@ -142,6 +143,7 @@ function Boot({ children }: { children: ReactNode }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   // The simple screen at "/" has its own top bar and no sidebar.
+  if (path === "/kilavuz") return <I18nProvider>{children}</I18nProvider>; // readable without the engine
   if (path === "/" || path === "/kvkk") return <I18nProvider><Boot>{children}</Boot></I18nProvider>;
   return <AdvancedShell>{children}</AdvancedShell>;
 }

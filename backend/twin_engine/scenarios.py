@@ -15,7 +15,7 @@ from typing import Any, Optional
 
 import numpy as np
 
-from .config import templates
+from .config import adverse, templates
 from .model import CompiledModel, compile_model
 from .params import apply_overrides
 from .schemas import ALL_VARS, CONTEXT_VARS, STATE_VARS, Scenario
@@ -191,6 +191,20 @@ def resolve(cfg: dict[str, Any], scenario: dict[str, Any], dataset: Optional[dic
     if unknown_ext:
         raise ValueError(f"unknown external conditions {sorted(unknown_ext)}")
 
+    if sc.adverse_events:
+        spec = adverse()
+        valid = {e["id"]: e for e in spec["events"]}
+        unknown = set(sc.adverse_events) - set(valid)
+        if unknown:
+            raise ValueError(f"unknown adverse events {sorted(unknown)}")
+        ramp = np.minimum(1.0, np.arange(N + 1) / max(1, int(spec["ramp_months"])))  # month 0 is unaffected
+        for eid in dict.fromkeys(sc.adverse_events):
+            for key, change in valid[eid]["external"].items():
+                D[:, ext_keys.index(key)] += change * ramp
+            for sym, change in valid[eid]["context"].items():
+                Z_obs[:, CONTEXT_VARS.index(sym)] += change * ramp
+        D = np.clip(D, 0.0, 1.0)
+
     rs = ResolvedScenario(
         horizon=N, initial=initial, Q0=Q0, flex0=None if flex0 is None else float(flex0), modes=modes,
         overrides=overrides, Z_obs=np.clip(Z_obs, 0, 1), U=U, D=D, warnings=warnings, data_class=data_class,
@@ -202,7 +216,7 @@ def resolve(cfg: dict[str, Any], scenario: dict[str, Any], dataset: Optional[dic
 def comparability(baseline: dict[str, Any], other: dict[str, Any]) -> list[str]:
     """List every difference other than intervention inputs (Section 14: identical conditions)."""
     diffs: list[str] = []
-    for key in ("horizon_months", "initial_state", "initial_stock", "external", "parameter_overrides",
+    for key in ("horizon_months", "initial_state", "initial_stock", "external", "adverse_events", "parameter_overrides",
                 "context_schedule", "variable_modes", "overrides", "dataset_id", "dataset_anchor"):
         a, b = baseline.get(key), other.get(key)
         if json.dumps(a, sort_keys=True, default=str) != json.dumps(b, sort_keys=True, default=str):
