@@ -15,10 +15,12 @@ from . import http
 
 PAGES = ["", "tema/iletisim.php"]
 COORD = re.compile(r"(?:[?&]q=|@|center=)(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})")
+# Labelled form first: MEB school pages print "derslik sayısı 28 öğretmen sayısı 39 öğrenci sayısı 965",
+# where a single leftmost regex would pair "28" with "öğretmen". "N öğrenci" is only a fallback.
 COUNTS = {
-    "students": r"(?:öğrenci\s*sayısı\s*[:\-]?\s*(\d{1,5}))|(?:(\d{1,5})\s*(?:adet\s*)?öğrenci(?:miz|si)?\b)",
-    "teachers": r"(?:öğretmen\s*sayısı\s*[:\-]?\s*(\d{1,4}))|(?:(\d{1,4})\s*(?:adet\s*)?öğretmen(?:imiz|i)?\b)",
-    "classrooms": r"(?:derslik\s*sayısı\s*[:\-]?\s*(\d{1,3}))|(?:(\d{1,3})\s*(?:adet\s*)?derslik)",
+    "students": (r"öğrenci\s*sayısı\s*[:\-]?\s*(\d{1,5})", r"(\d{1,5})\s*(?:adet\s*)?öğrenci(?:miz|si)?\b"),
+    "teachers": (r"öğretmen\s*sayısı\s*[:\-]?\s*(\d{1,4})", r"(\d{1,4})\s*(?:adet\s*)?öğretmen(?:imiz|i)?\b"),
+    "classrooms": (r"derslik\s*sayısı\s*[:\-]?\s*(\d{1,3})", r"(\d{1,3})\s*(?:adet\s*)?derslik"),
 }
 
 
@@ -47,12 +49,13 @@ def html_text(html: str) -> str:
     return re.sub(r"\s+", " ", " ".join(p.parts))
 
 
-def _count(text: str, pattern: str) -> Optional[int]:
-    m = re.search(pattern, text.replace("İ", "i").lower())
-    if not m:
-        return None
-    v = int(next(g for g in m.groups() if g))
-    return v if v > 0 else None
+def _count(text: str, patterns: tuple[str, ...]) -> Optional[int]:
+    low = text.replace("İ", "i").lower()
+    for pat in patterns:
+        m = re.search(pat, low)
+        if m:
+            return int(m.group(1)) or None
+    return None
 
 
 def collect(url: str) -> dict[str, Any]:
@@ -80,7 +83,7 @@ def collect(url: str) -> dict[str, Any]:
         lat, lon = float(m.group(1)), float(m.group(2))
         if 35 <= lat <= 43 and 25 <= lon <= 45:  # within Türkiye
             out["lat"], out["lon"] = lat, lon
-    for k, pat in COUNTS.items():
-        out[k] = _count(text, pat)
+    for k, pats in COUNTS.items():
+        out[k] = _count(text, pats)
     out["text"] = text[:8000]
     return out

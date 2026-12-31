@@ -85,6 +85,12 @@ def test_website_counts_coords_and_ignores_scripts(fx):
     assert (w["lat"], w["lon"]) == (39.9123, 32.8541)
 
 
+def test_website_counts_labelled_real_wording():
+    from api.collect import website
+    t = "Duyurular Derslik Sayısı 28 Öğretmen Sayısı 39 Öğrenci Sayısı 965 Kütüphanedeki kitap"
+    assert [website._count(t, website.COUNTS[k]) for k in ("students", "teachers", "classrooms")] == [965, 39, 28]
+
+
 def test_website_respects_robots(monkeypatch):
     from api.collect import http, website
     calls = []
