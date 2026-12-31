@@ -361,6 +361,7 @@ class Scenario(BaseModel):
     context_schedule: dict[str, SeriesSpec] = Field(default_factory=dict)
     interventions: list[InterventionSchedule] = Field(default_factory=list)
     external: dict[str, SeriesSpec] = Field(default_factory=dict)
+    adverse_events: list[str] = Field(default_factory=list)
     parameter_overrides: dict[str, float] = Field(default_factory=dict)
     dataset_id: Optional[str] = None
     dataset_anchor: Literal["latest", "replay"] = "latest"

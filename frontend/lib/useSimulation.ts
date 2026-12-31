@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { scenarioFromControls, type Controls } from "./simple";
-import type { Scenario, SimResult } from "./types";
+import type { AdverseResult, Scenario, SimResult } from "./types";
 
 export interface RecItem {
   key: string;
@@ -23,6 +23,7 @@ export function useSimulation(base: Scenario | null, controls: Controls | null, 
   const [run, setRun] = useState<SimResult | null>(null);
   const [ref, setRef] = useState<SimResult | null>(null);
   const [recs, setRecs] = useState<Recs | null>(null);
+  const [adverse, setAdverse] = useState<AdverseResult | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
@@ -35,13 +36,15 @@ export function useSimulation(base: Scenario | null, controls: Controls | null, 
     const timer = setTimeout(async () => {
       try {
         const sc = scenarioFromControls(base, controls);
-        const [a, b] = await Promise.all([
+        const [a, b, adv] = await Promise.all([
           api.post<SimResult>("/simulate", { scenario: sc }),
           api.post<SimResult>("/simulate", { scenario: scenarioFromControls(base, controls, false) }),
+          api.post<AdverseResult>("/adverse", { scenario: sc }),
         ]);
         if (!live()) return;
         setRun(a);
         setRef(b);
+        setAdverse(adv);
         setError(null);
         setBusy(false);
         const r = await api.post<Recs>("/recommendations", { scenario: sc });
@@ -56,5 +59,5 @@ export function useSimulation(base: Scenario | null, controls: Controls | null, 
     return () => clearTimeout(timer);
   }, [base, controls, delay]);
 
-  return { run, ref, recs, error, busy };
+  return { run, ref, recs, adverse, error, busy };
 }

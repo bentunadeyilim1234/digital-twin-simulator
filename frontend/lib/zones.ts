@@ -30,30 +30,30 @@ function box(x0: number, x1: number, z0: number, z1: number, floor: number, h = 
 export const ZONES: Zone[] = [
   {
     id: "admin", indicators: ["K", "R", "IF", "M"], floors: [0],
-    blocks: [box(-6, -2, -4, -2, 0)],
+    blocks: [box(-6, -2, 1, 3, 0)],
   },
   {
     id: "commons", indicators: ["C", "T", "J", "M"], floors: [0],
-    blocks: [box(-2, 2, -4, -2, 0)],
+    blocks: [box(-2, 2, 1, 3, 0)],
   },
   {
     id: "support", indicators: ["A", "S", "L", "R"], floors: [0],
-    blocks: [box(2, 6, -4, -2, 0)],
+    blocks: [box(2, 6, 1, 3, 0)],
   },
   {
     id: "cafeteria", indicators: ["E", "F", "C"], floors: [0],
-    blocks: [box(-6, -4, -2, 3, 0)],
+    blocks: [box(-6, -4, -4, 1, 0)],
   },
   {
     id: "library", indicators: ["E", "O", "M"], floors: [1],
-    blocks: [box(-2, 2, -4, -2, 1)],
+    blocks: [box(-2, 2, 1, 3, 1)],
   },
   {
     id: "classrooms", indicators: ["E", "O", "C"], floors: [0, 1, 2],
     blocks: [
-      box(4, 6, -2, 3, 0),
-      box(-6, -2, -4, -2, 1), box(2, 6, -4, -2, 1), box(-6, -4, -2, 3, 1), box(4, 6, -2, 3, 1),
-      box(-6, -2, -4, -2, 2), box(-2, 2, -4, -2, 2), box(2, 6, -4, -2, 2), box(-6, -4, -2, 3, 2), box(4, 6, -2, 3, 2),
+      box(4, 6, -4, 1, 0),
+      box(-6, -2, 1, 3, 1), box(2, 6, 1, 3, 1), box(-6, -4, -4, 1, 1), box(4, 6, -4, 1, 1),
+      box(-6, -2, 1, 3, 2), box(-2, 2, 1, 3, 2), box(2, 6, 1, 3, 2), box(-6, -4, -4, 1, 2), box(4, 6, -4, 1, 2),
     ],
   },
   {
@@ -62,7 +62,7 @@ export const ZONES: Zone[] = [
   },
   {
     id: "courtyard", indicators: ["E", "F", "C"], floors: ["outdoor"],
-    blocks: [{ pos: [0, 0.03, 0.5], size: [7.9, 0.06, 4.9], floor: "outdoor" }],
+    blocks: [{ pos: [0, 0.03, -1.5], size: [7.9, 0.06, 4.9], floor: "outdoor" }],
   },
   {
     id: "green", indicators: ["F", "E"], floors: ["outdoor"],
@@ -113,12 +113,4 @@ export function zoneTint(cmp: CompareResult, scenarioId: string, zone: Zone, mon
   const ref = mode === "vsStart" ? zoneLevel(r, zone, 0) : (cmp.results[cmp.baseline_id] ? zoneLevel(cmp.results[cmp.baseline_id], zone, month) : null);
   if (level === null || ref === null) return null;
   return Math.max(-1, Math.min(1, (level - ref) / changeScale));
-}
-
-export function visibleOnFloor(block: Block, selected: FloorId | "all"): "full" | "dim" | "hidden" {
-  if (selected === "all") return "full";
-  if (block.floor === "outdoor") return selected === 0 ? "full" : "dim";
-  if (selected === "outdoor") return "dim";
-  if (block.floor === selected) return "full";
-  return (block.floor as number) < (selected as number) ? "dim" : "hidden";
 }

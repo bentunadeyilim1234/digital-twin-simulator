@@ -17,7 +17,9 @@ and inspect an illustrative 3D school linked to the simulation outputs.
 
 | Capability | Where |
 |---|---|
-| **Simple mode (default home page):** plain-language readiness score 0–100, procedural 3D school with seasons and weather, action cards, "god hand" starting state and outside conditions, month-by-month playback, model-based recommendations | `/` (advanced pages under "Gelişmiş mod") |
+| **Simple mode (default home page):** plain-language readiness score 0–100 that opens up into 4 areas and 16 indicators with causes, "why did it change?" and a worked calculation, realistic procedural 3D school with seasons and weather, action cards, free editing ("sandbox") of the starting state and outside conditions, month-by-month playback, model-based recommendations | `/` (advanced pages under "Gelişmiş mod") |
+| **Adverse conditions:** six institutional difficulties (delayed repairs, unfair rules, training stop, fewer resources, staff turnover, exam pressure) that can be stacked on any scenario; an impact map shows how the damage spreads month by month, and a pair table shows which problems amplify each other | `/` → "Olumsuz durumlar", `backend/config/adverse_events.json`, `POST /api/adverse` |
+| **User guide:** ten-step tour on the screen, guide page and PDF from one source (`frontend/lib/guide.ts`; run `node scripts/guide.mjs` in `frontend/` after changing it or the screen) | `/kilavuz`, `frontend/public/kilavuz-tr.pdf`, `kilavuz-en.pdf` |
 | **School data:** pick a school from the MEB public list, collect public data (MEB list, school website with robots.txt, Open-Meteo weather and air quality), completeness panel, manual entry, aggregate documents read in memory only, optional AI gateway, KVKK notice | `/` → school picker / data badge, `/kvkk` |
 | 16 variables in 4 domains, model-calculated / manual-override modes | Variables page, `backend/config/model_config.json` |
 | Editable causal graph (H1–H10 + supporting relationships, evidence classes, loops R1/B1, custom edges) driving the same matrices the simulator uses | Causal Model page |
@@ -30,7 +32,7 @@ and inspect an illustrative 3D school linked to the simulation outputs.
 | Calibration: regularised least squares + Bayesian Metropolis-Hastings with AR(1) errors (R̂, ESS) | Advanced Analytics |
 | Verification (13 automated checks incl. full-map stability), conceptual/historical/intervention validation, envelope, exportable report | Advanced Analytics → Validation |
 | Synthetic data generator, CSV/JSON import with mapping and privacy guard, quality reports | Data & Research |
-| Interactive low-poly 3D school (floors, departments, linked indicators, before/after) with 2D fallback | 3D Digital Twin |
+| Interactive realistic 3D school (roof-off view per floor, departments, linked indicators, before/after) with 2D fallback | 3D Digital Twin |
 | Turkish (default) and English UI | language switch, top right |
 | Live documentation generated from the configuration | Model Documentation |
 
