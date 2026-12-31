@@ -216,7 +216,7 @@ function HowDialog({ open, onOpenChange, run, month, weights }: { open: boolean;
   );
 }
 
-export function ScorePanel({ run, ref0, month, busy, overrides }: { run: SimResult | null; ref0: SimResult | null; month: number; busy: boolean; overrides?: Record<string, number> }) {
+export function ScorePanel({ run, ref0, month, busy, overrides, calm }: { run: SimResult | null; ref0: SimResult | null; month: number; busy: boolean; overrides?: Record<string, number>; calm?: number | null }) {
   const { t } = useI18n();
   const config = useApp((s) => s.config)!;
   const [how, setHow] = useState(false);
@@ -250,6 +250,7 @@ export function ScorePanel({ run, ref0, month, busy, overrides }: { run: SimResu
       </div>
       {s !== null && <p className="mt-1 text-[13px] text-ink-2">{next ? t("simple.toNext", { p: BANDS[next] - s, band: t(`simple.${next}`) }) : t("simple.topBand")}</p>}
       <p className="mt-1 text-[13px] text-ink-2" data-testid="simple-delta"><Delta v={v !== null && r !== null ? (v - r) * 100 : null} digits={1} /> <span>{t("simple.vsNoAction")}</span></p>
+      {calm != null && v !== null && <p className="mt-0.5 text-[13px] text-ink-2" data-testid="simple-calm"><Delta v={(v - calm) * 100} digits={1} /> <span>{t("adverse.vsCalm")}</span></p>}
       {run && (
         <>
           <p className="mb-1.5 mt-3 text-[13px] text-muted">{t("simple.areasHint")}</p>

@@ -56,6 +56,12 @@ def validate_config(cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 @lru_cache(maxsize=1)
+def adverse() -> dict[str, Any]:
+    """Adverse conditions that can be stacked on any scenario: {ramp_months, events, sets}."""
+    return json.loads((config_dir() / "adverse_events.json").read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=1)
 def templates() -> list[dict[str, Any]]:
     data = json.loads((config_dir() / "scenario_templates.json").read_text(encoding="utf-8"))
     return data["templates"]

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A plain-language default screen at `/`: a detailed procedural 3D school, a 0–100 readiness score with four plain domains, "god-hand" controls (actions, starting state, external conditions, horizon), month-by-month playback, ready-made scenarios and model-based recommendations. The existing interface stays reachable as "Gelişmiş mod".
+**Goal:** A plain-language default screen at `/`: a detailed procedural 3D school, a 0–100 readiness score with four plain domains, free-editing (sandbox) controls (actions, starting state, external conditions, horizon), month-by-month playback, ready-made scenarios and model-based recommendations. The existing interface stays reachable as "Gelişmiş mod".
 
 **Architecture:** Backend gains one endpoint, `POST /api/recommendations`, that re-uses `simulate()`. The frontend gets a `SimpleShell` (no sidebar) for `/`, a pure helper module `lib/simple.ts` (scenario building, score mapping, season), a `SimplePage`, and a new procedural scene `components/simple/SchoolWorld.tsx`. The old overview moves to `/overview`; `AppShell` switches shell by path.
 

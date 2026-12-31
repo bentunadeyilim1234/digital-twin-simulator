@@ -86,6 +86,16 @@ export function ScenarioEditor({ draft, update }: { draft: Scenario; update: (fn
         })}
       </Section>
 
+      <Section title={t("adverse.title")} defaultOpen={false} testId="adverse-section">
+        {(meta?.adverse.events ?? []).map((e) => (
+          <div key={e.id} className="flex items-center justify-between gap-2" title={pick(e.description)}>
+            <span>{pick(e.labels)}</span>
+            <Switch checked={(draft.adverse_events ?? []).includes(e.id)} label={pick(e.labels)}
+              onChange={(on) => update((d) => { d.adverse_events = [...(d.adverse_events ?? []).filter((x) => x !== e.id), ...(on ? [e.id] : [])]; })} />
+          </div>
+        ))}
+      </Section>
+
       <Section title={t("lab.datasetSel")} defaultOpen={false}>
         <Field label={t("common.dataset")}>
           <Select value={draft.dataset_id ?? ""} onChange={(e) => update((d) => { d.dataset_id = e.target.value || null; })}>

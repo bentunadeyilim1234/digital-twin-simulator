@@ -20,8 +20,14 @@ describe("simple controls", () => {
     expect(c).toEqual({
       horizon: 12, initial: { E: 0.7, T: 0.5 },
       actions: { U_access: 0.6, U_training: 0.4 },
-      external: { resource_availability: 0.6, staff_turnover: 0.2 },
+      external: { resource_availability: 0.6, staff_turnover: 0.2 }, adverse: [],
     });
+  });
+
+  it("adverse events reach the scenario and its no-action reference", () => {
+    const c = { ...controlsFromScenario(base), adverse: ["turnover"] };
+    expect(scenarioFromControls(base, c).adverse_events).toEqual(["turnover"]);
+    expect(scenarioFromControls(base, c, false).adverse_events).toEqual(["turnover"]);
   });
 
   it("round trip keeps the original schedule of unchanged actions", () => {

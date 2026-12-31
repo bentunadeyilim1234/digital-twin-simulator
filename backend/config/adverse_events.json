@@ -1,0 +1,42 @@
+{
+  "_comment": "Illustrative adverse conditions for one school year. 'external' and 'context' hold additive changes on the 0-1 scale, reached linearly over 'ramp_months'. They are demonstration values, NOT measured effects, and never describe a violent event or a person.",
+  "ramp_months": 3,
+  "events": [
+    {
+      "id": "maintenance", "external": {}, "context": {"F": -0.35, "O": -0.2, "M": -0.2},
+      "labels": {"en": "Building repairs are delayed", "tr": "Bina bakımı aksıyor"},
+      "description": {"en": "Repairs wait; rooms and announcement systems work less well.", "tr": "Onarımlar bekliyor; sınıflar ve duyuru sistemi daha kötü çalışıyor."}
+    },
+    {
+      "id": "unfairness", "external": {}, "context": {"J": -0.35},
+      "labels": {"en": "Rules feel unfair", "tr": "Kurallar adil bulunmuyor"},
+      "description": {"en": "Students feel that rules change from person to person.", "tr": "Öğrenciler kuralların kişiye göre değiştiğini düşünüyor."}
+    },
+    {
+      "id": "training_stop", "external": {}, "context": {"TR": -0.3, "IF": -0.25},
+      "labels": {"en": "Training and follow-up stop", "tr": "Eğitim ve takip duruyor"},
+      "description": {"en": "Staff training is postponed and planned improvements stay unfinished.", "tr": "Personel eğitimi erteleniyor, planlanan iyileştirmeler yarım kalıyor."}
+    },
+    {
+      "id": "budget_cut", "external": {"resource_availability": -0.4}, "context": {},
+      "labels": {"en": "Resources are cut", "tr": "Kaynaklar azalıyor"},
+      "description": {"en": "The budget and materials for support work shrink.", "tr": "Destek işlerine ayrılan bütçe ve malzeme azalıyor."}
+    },
+    {
+      "id": "turnover", "external": {"staff_turnover": 0.5}, "context": {},
+      "labels": {"en": "Staff keep changing", "tr": "Personel sık değişiyor"},
+      "description": {"en": "Many staff leave during the year; teams must start again.", "tr": "Yıl içinde çok sayıda çalışan ayrılıyor, ekipler yeniden kuruluyor."}
+    },
+    {
+      "id": "exam_load", "external": {"academic_load": 0.3}, "context": {},
+      "labels": {"en": "Exam pressure rises", "tr": "Sınav yoğunluğu artıyor"},
+      "description": {"en": "Exam pressure brings more requests for support.", "tr": "Sınav baskısı yüzünden destek isteyen öğrenci sayısı artıyor."}
+    }
+  ],
+  "sets": [
+    {"id": "O1", "events": ["turnover", "exam_load"], "labels": {"en": "O1 — Busy term, missing staff", "tr": "O1 — Yoğun dönem, eksik kadro"}},
+    {"id": "O2", "events": ["maintenance", "budget_cut"], "labels": {"en": "O2 — No resources, worn building", "tr": "O2 — Kaynak yok, bina yıpranıyor"}},
+    {"id": "O3", "events": ["unfairness", "training_stop"], "labels": {"en": "O3 — Trust is shaken", "tr": "O3 — Güven sarsılıyor"}},
+    {"id": "O4", "events": ["maintenance", "unfairness", "training_stop", "budget_cut", "turnover", "exam_load"], "labels": {"en": "O4 — Hard year: all at once", "tr": "O4 — Zor yıl: hepsi birden"}}
+  ]
+}

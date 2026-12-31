@@ -24,7 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
-from twin_engine import ENGINE_VERSION, config_hash, default_config, templates, validate_config
+from twin_engine import ENGINE_VERSION, adverse, config_hash, default_config, templates, validate_config
 from twin_engine.anchoring import apply_anchor, derive_anchor
 from twin_engine.calibration import (DEFAULT_BAYES_PARAMS, DEFAULT_CAL_PARAMS, PYMC_AVAILABLE, apply_calibration,
                                      calibrate_bayes, calibrate_lsq)
@@ -157,7 +157,7 @@ def health() -> dict[str, Any]:
 @app.get("/api/meta")
 def meta(ws: str = Depends(workspace)) -> dict[str, Any]:
     cfg = _cfg(ws)
-    return {"engine_version": ENGINE_VERSION, "references": references(), "templates": templates(),
+    return {"engine_version": ENGINE_VERSION, "references": references(), "templates": templates(), "adverse": adverse(),
             "data_classes": DATA_CLASSES, "outputs": OUTPUT_KEYS, "variables": list(ALL_VARS),
             "default_calibration_params": DEFAULT_CAL_PARAMS, "default_bayes_params": DEFAULT_BAYES_PARAMS,
             "uncertain_parameters": [p["id"] for p in uncertain_parameters(cfg)], "capabilities": health()["capabilities"],
@@ -394,7 +394,7 @@ def create_scenario(body: ScenarioCreate, ws: str = Depends(workspace)) -> dict[
         if body.from_baseline:
             base = next((s for s in db.list_scenarios(ws) if s.get("is_baseline")), None)
             if base:  # identical initial/external/parameter conditions as the baseline (Section 14)
-                for k in ("initial_state", "initial_stock", "external", "parameter_overrides", "context_schedule",
+                for k in ("initial_state", "initial_stock", "external", "adverse_events", "parameter_overrides", "context_schedule",
                           "horizon_months", "dataset_id", "dataset_anchor"):
                     sc[k] = copy.deepcopy(base.get(k, sc.get(k)))
     if body.name:
@@ -529,6 +529,35 @@ def compare(body: CompareBody, ws: str = Depends(workspace)) -> dict[str, Any]:
         out["run_id"] = db.save_run(ws, "comparison", " vs ".join(r["scenario_name"] or "" for r in results.values())[:200],
                                     list(results.keys()), {sid: _summary(r) for sid, r in results.items()}, out)
     return out
+
+
+@app.post("/api/adverse")
+def adverse_effects(body: SimBody, ws: str = Depends(workspace)) -> dict[str, Any]:
+    """What the scenario's adverse events do: against the same school without them, one by one, together and in pairs."""
+    if body.scenario is None:
+        raise HTTPException(422, "provide scenario")
+    cfg, sc = _cfg(ws), body.scenario
+    ds = _dataset_or_404(ws, sc.get("dataset_id"))
+
+    def run(events: list[str]) -> dict[str, Any]:
+        return simulate(cfg, {**sc, "adverse_events": events}, ds)
+
+    active = list(dict.fromkeys(sc.get("adverse_events") or []))
+    ids = [e["id"] for e in adverse()["events"]]
+    calm, together = run([]), run(active)
+    N = calm["horizon"]
+
+    def change(r: dict[str, Any]) -> dict[str, float]:
+        return {"score": r["indices"]["TOTAL"][N] - calm["indices"]["TOTAL"][N], "backlog": r["flows"]["Q"][N] - calm["flows"]["Q"][N]}
+
+    single = {i: change(run([i])) for i in ids}
+    # extra = joint effect minus the sum of the two separate effects; 0 means the events do not touch each other
+    pairs = [{"a": a, "b": b, **{k: v - single[a][k] - single[b][k] for k, v in change(run([a, b])).items()}}
+             for n, a in enumerate(ids) for b in ids[n + 1:]]
+    return {"horizon": N, "active": active, "calm": {"TOTAL": calm["indices"]["TOTAL"], "flows": {k: calm["flows"][k] for k in ("I", "Q", "mu")}},
+            "variables": {k: _delta(together["variables"][k], calm["variables"][k]) for k in calm["variables"]},
+            "flows": {k: _delta(together["flows"][k], calm["flows"][k]) for k in ("I", "Q", "mu", "backlog_pressure")},
+            "together": change(together), "sum_single": {k: sum(single[i][k] for i in active) for k in ("score", "backlog")}, "single": single, "pairs": pairs}
 
 
 class RecBody(BaseModel):

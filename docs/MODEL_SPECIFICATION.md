@@ -76,6 +76,26 @@ Templates S0–S4 (`backend/config/scenario_templates.json`) are illustrative an
 | S3 Support capacity | U_capacity 0.6 from month 1, 3-month ramp |
 | S4 Integrated | S1 + S2 + S3 |
 
+### Adverse events
+
+`adverse_events` on a scenario lists events from `backend/config/adverse_events.json`. Each event adds a fixed
+change to external conditions D(t) or to the observed context Z_obs(t), reached linearly over three months;
+month 0 is unaffected and D and Z stay in [0, 1]. No equation or coefficient changes. The sizes are illustrative.
+
+| Event | Change |
+|---|---|
+| maintenance | F −0.35, O −0.20, M −0.20 |
+| unfairness | J −0.35 |
+| training_stop | TR −0.30, IF −0.25 |
+| budget_cut | resource_availability −0.40 |
+| turnover | staff_turnover +0.50 |
+| exam_load | academic_load +0.30 |
+
+`POST /api/adverse` compares the scenario with the same scenario without events: each event alone, all active
+events together, and every pair. The interaction of a pair is `Δ(a,b) − Δ(a) − Δ(b)` for TOTAL and Q at the end
+of the horizon. It comes from clipping, the capacity limit and the saturating backlog pressure, so its size and
+sign depend on the measures in place (with spare capacity, two loads can jointly exceed it).
+
 New scenarios inherit the baseline's initial state, external conditions, parameters and
 dataset, so comparisons differ only in interventions unless the user changes something;
 `/api/compare` lists every other difference (comparability report).
